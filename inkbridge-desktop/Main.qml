@@ -310,7 +310,7 @@ ApplicationWindow {
                     visible: true
                     Layout.fillWidth: true
                     Layout.preferredHeight: 48
-                    text: backend.isWifiDirectRunning ? "Disconnect from WiFi Direct" : "Connect via WiFi Direct"
+                    text: backend.isWifiDirectRunning ? "Disconnect WiFi Direct" : "Connect via WiFi Direct"
 
                     property color wdCol: "#00c853"
                     property color baseColor: backend.isWifiDirectRunning ? errorCol : wdCol
@@ -472,192 +472,6 @@ ApplicationWindow {
                     anchors.leftMargin: 48
                     anchors.rightMargin: 48
                     spacing: 32
-
-                    // SECTION 1: INPUT DEVICE
-                    ColumnLayout {
-                        visible: false // Hide for now, should be removed in future updates when auto-connection is implemented
-                        Layout.fillWidth: true
-                        spacing: 12
-                        
-                        Label {
-                            text: "Input Device"
-                            font.weight: Font.Bold
-                            font.pixelSize: 18
-                            font.letterSpacing: -0.3
-                            color: textCol
-                            Behavior on color { ColorAnimation { duration: animDuration } }
-                        }
-                        
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: inputLayout.implicitHeight + 24
-                            color: cardCol
-                            radius: 12
-                            border.color: borderCol
-                            border.width: 1
-                            
-                            Behavior on color { ColorAnimation { duration: animDuration } }
-                            Behavior on border.color { ColorAnimation { duration: animDuration } }
-
-                            RowLayout {
-                                id: inputLayout
-                                anchors.fill: parent
-                                anchors.margins: 18
-                                spacing: 12
-
-                                ComboBox {
-                                    id: deviceCombo
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 200
-                                    Layout.preferredHeight: 42
-                                    model: backend.usbDevices
-                                    
-                                    background: Rectangle {
-                                        color: isDark ? "#252525" : "#f5f5f5"
-                                        radius: 8
-                                        border.color: parent.activeFocus ? accentCol : borderCol
-                                        border.width: parent.activeFocus ? 2 : 1
-                                        
-                                        Behavior on color { ColorAnimation { duration: animDuration } }
-                                        Behavior on border.color { ColorAnimation { duration: animDuration } }
-                                        Behavior on border.width { NumberAnimation { duration: 100 } }
-                                    }
-                                    
-                                    contentItem: Text {
-                                        leftPadding: 14
-                                        rightPadding: 14
-                                        text: parent.displayText
-                                        font.pixelSize: 14
-                                        color: textCol
-                                        verticalAlignment: Text.AlignVCenter
-                                        elide: Text.ElideRight
-                                    }
-                                    
-                                    delegate: ItemDelegate {
-                                        width: deviceCombo.width
-                                        height: 40
-                                        
-                                        contentItem: Text {
-                                            text: modelData
-                                            color: textCol
-                                            font.pixelSize: 14
-                                            elide: Text.ElideRight
-                                            verticalAlignment: Text.AlignVCenter
-                                            leftPadding: 14
-                                        }
-                                        
-                                        background: Rectangle {
-                                            anchors.fill: parent
-                                            color: parent.hovered ? btnHoverCol : "transparent"
-                                        }
-                                    }
-                                    
-                                    popup: Popup {
-                                        y: parent.height + 4
-                                        width: parent.width
-                                        implicitHeight: Math.min(contentItem.implicitHeight, 300)
-                                        padding: 4
-
-                                        contentItem: ListView {
-                                            clip: true
-                                            implicitHeight: contentHeight
-                                            model: deviceCombo.popup.visible ? deviceCombo.delegateModel : null
-                                            currentIndex: deviceCombo.highlightedIndex
-                                            
-                                            ScrollIndicator.vertical: ScrollIndicator { }
-                                        }
-
-                                        background: Rectangle {
-                                            color: cardCol
-                                            border.color: borderCol
-                                            border.width: 1
-                                            radius: 8
-                                            
-                                            layer.enabled: true
-                                            layer.effect: DropShadow {
-                                                transparentBorder: true
-                                                horizontalOffset: 0
-                                                verticalOffset: 4
-                                                radius: 12.0
-                                                samples: 25
-                                                color: Qt.rgba(0, 0, 0, 0.12)
-                                            }
-                                        }
-                                        
-                                        enter: Transition {
-                                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 150 }
-                                            NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
-                                        }
-                                        exit: Transition {
-                                            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 100 }
-                                        }
-                                    }
-                                }
-
-                                Button {
-                                    text: "Refresh"
-                                    Layout.preferredWidth: 110
-                                    Layout.preferredHeight: 42
-                                    
-                                    contentItem: Text {
-                                        text: parent.text
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
-                                        color: textCol
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    
-                                    background: Rectangle {
-                                        color: parent.down ? btnDownCol : (parent.hovered ? btnHoverCol : "transparent")
-                                        border.color: borderCol
-                                        border.width: 1
-                                        radius: 8
-                                        
-                                        Behavior on color { ColorAnimation { duration: animDuration } }
-                                        Behavior on border.color { ColorAnimation { duration: animDuration } }
-                                    }
-                                    
-                                    scale: down ? 0.97 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 100 } }
-                                    
-                                    onClicked: backend.refreshUsbDevices()
-                                }
-
-                                Button {
-                                    text: "Connect"
-                                    enabled: !backend.isConnected && deviceCombo.currentIndex >= 0
-                                    opacity: enabled ? 1 : 0.5
-                                    Layout.preferredWidth: 110
-                                    Layout.preferredHeight: 42
-                                    
-                                    contentItem: Text {
-                                        text: parent.text
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
-                                        color: textCol
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    
-                                    background: Rectangle {
-                                        color: parent.down ? btnDownCol : (parent.hovered ? btnHoverCol : "transparent")
-                                        border.color: borderCol
-                                        border.width: 1
-                                        radius: 8
-                                        
-                                        Behavior on color { ColorAnimation { duration: animDuration } }
-                                        Behavior on border.color { ColorAnimation { duration: animDuration } }
-                                    }
-                                    
-                                    scale: down ? 0.97 : 1.0
-                                    Behavior on scale { NumberAnimation { duration: 100 } }
-                                    
-                                    onClicked: backend.connectDevice(deviceCombo.currentIndex)
-                                }
-                            }
-                        }
-                    }
 
                     // SECTION 2: MAP TO SCREEN
                     ColumnLayout {
@@ -1172,6 +986,193 @@ ApplicationWindow {
                         }
                     }
                     
+                    // SECTION 5: MANUAL USB CONNECTION
+                    // Fallback for brands that auto-connect does not probe (AUTO_VENDORS)
+                    ColumnLayout {
+                        visible: !backend.isConnected
+                        Layout.fillWidth: true
+                        spacing: 12
+                        
+                        Label {
+                            text: "Tablet not detected over USB?"
+                            font.weight: Font.Bold
+                            font.pixelSize: 18
+                            font.letterSpacing: -0.3
+                            color: textCol
+                            Behavior on color { ColorAnimation { duration: animDuration } }
+                        }
+                        
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: inputLayout.implicitHeight + 24
+                            color: cardCol
+                            radius: 12
+                            border.color: borderCol
+                            border.width: 1
+                            
+                            Behavior on color { ColorAnimation { duration: animDuration } }
+                            Behavior on border.color { ColorAnimation { duration: animDuration } }
+
+                            RowLayout {
+                                id: inputLayout
+                                anchors.fill: parent
+                                anchors.margins: 18
+                                spacing: 12
+
+                                ComboBox {
+                                    id: deviceCombo
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 200
+                                    Layout.preferredHeight: 42
+                                    model: backend.usbDevices
+                                    
+                                    background: Rectangle {
+                                        color: isDark ? "#252525" : "#f5f5f5"
+                                        radius: 8
+                                        border.color: parent.activeFocus ? accentCol : borderCol
+                                        border.width: parent.activeFocus ? 2 : 1
+                                        
+                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                        Behavior on border.color { ColorAnimation { duration: animDuration } }
+                                        Behavior on border.width { NumberAnimation { duration: 100 } }
+                                    }
+                                    
+                                    contentItem: Text {
+                                        leftPadding: 14
+                                        rightPadding: 14
+                                        text: parent.displayText
+                                        font.pixelSize: 14
+                                        color: textCol
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                    
+                                    delegate: ItemDelegate {
+                                        width: deviceCombo.width
+                                        height: 40
+                                        
+                                        contentItem: Text {
+                                            text: modelData
+                                            color: textCol
+                                            font.pixelSize: 14
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                            leftPadding: 14
+                                        }
+                                        
+                                        background: Rectangle {
+                                            anchors.fill: parent
+                                            color: parent.hovered ? btnHoverCol : "transparent"
+                                        }
+                                    }
+                                    
+                                    popup: Popup {
+                                        y: parent.height + 4
+                                        width: parent.width
+                                        implicitHeight: Math.min(contentItem.implicitHeight, 300)
+                                        padding: 4
+
+                                        contentItem: ListView {
+                                            clip: true
+                                            implicitHeight: contentHeight
+                                            model: deviceCombo.popup.visible ? deviceCombo.delegateModel : null
+                                            currentIndex: deviceCombo.highlightedIndex
+                                            
+                                            ScrollIndicator.vertical: ScrollIndicator { }
+                                        }
+
+                                        background: Rectangle {
+                                            color: cardCol
+                                            border.color: borderCol
+                                            border.width: 1
+                                            radius: 8
+                                            
+                                            layer.enabled: true
+                                            layer.effect: DropShadow {
+                                                transparentBorder: true
+                                                horizontalOffset: 0
+                                                verticalOffset: 4
+                                                radius: 12.0
+                                                samples: 25
+                                                color: Qt.rgba(0, 0, 0, 0.12)
+                                            }
+                                        }
+                                        
+                                        enter: Transition {
+                                            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 150 }
+                                            NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: 150; easing.type: Easing.OutQuad }
+                                        }
+                                        exit: Transition {
+                                            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 100 }
+                                        }
+                                    }
+                                }
+
+                                Button {
+                                    text: "Refresh"
+                                    Layout.preferredWidth: 110
+                                    Layout.preferredHeight: 42
+                                    
+                                    contentItem: Text {
+                                        text: parent.text
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        color: textCol
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    
+                                    background: Rectangle {
+                                        color: parent.down ? btnDownCol : (parent.hovered ? btnHoverCol : "transparent")
+                                        border.color: borderCol
+                                        border.width: 1
+                                        radius: 8
+                                        
+                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                        Behavior on border.color { ColorAnimation { duration: animDuration } }
+                                    }
+                                    
+                                    scale: down ? 0.97 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    
+                                    onClicked: backend.refreshUsbDevices()
+                                }
+
+                                Button {
+                                    text: "Connect"
+                                    enabled: !backend.isConnected && deviceCombo.currentIndex >= 0
+                                    opacity: enabled ? 1 : 0.5
+                                    Layout.preferredWidth: 110
+                                    Layout.preferredHeight: 42
+                                    
+                                    contentItem: Text {
+                                        text: parent.text
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        color: textCol
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    
+                                    background: Rectangle {
+                                        color: parent.down ? btnDownCol : (parent.hovered ? btnHoverCol : "transparent")
+                                        border.color: borderCol
+                                        border.width: 1
+                                        radius: 8
+                                        
+                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                        Behavior on border.color { ColorAnimation { duration: animDuration } }
+                                    }
+                                    
+                                    scale: down ? 0.97 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    
+                                    onClicked: backend.connectDevice(deviceCombo.currentIndex)
+                                }
+                            }
+                        }
+                    }
+
                     Item {
                         height: 20
                         Layout.fillWidth: true

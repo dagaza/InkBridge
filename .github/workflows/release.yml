@@ -1,149 +1,102 @@
-name: Build and Package
+name: Desktop
 
+# Builds, tests and packages the desktop app. Version tags also create a draft
+# release with the packages attached, ready to review and publish.
 on:
   push:
-    tags:
-      - 'v*' # Trigger only on version tags like v0.2.1
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "inkbridge-desktop/**"
+      - "PKGBUILD"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
 
 jobs:
-  # ------------------------------------------------------------------
-  # JOB 1: BUILD .DEB (Ubuntu/Debian)
-  # ------------------------------------------------------------------
-  build-deb:
-    runs-on: ubuntu-20.04
+  deb:
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Install Qt and Dependencies
+      - uses: actions/checkout@v4
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential qt5-default qtbase5-dev \
-            qtdeclarative5-dev qtquickcontrols2-5-dev libusb-1.0-0-dev \
-            debhelper devscripts
-
-      - name: Build Project
+          sudo apt-get install -y build-essential cmake file pkg-config \
+            qtbase5-dev qtdeclarative5-dev libqt5svg5-dev qtconnectivity5-dev libusb-1.0-0-dev
+      - name: Build
         run: |
-          mkdir build && cd build
-          qmake ../InkBridge.pro
-          make -j$(nproc)
-
-      - name: Create .deb Package
-        run: |
-          # 1. Prepare Directory Structure
-          mkdir -p package/usr/bin
-          mkdir -p package/usr/share/applications
-          mkdir -p package/etc/udev/rules.d
-          mkdir -p package/DEBIAN
-
-          # 2. Copy Binaries & Configs
-          cp build/inkbridge package/usr/bin/
-          cp assets/inkbridge.desktop package/usr/share/applications/
-          cp assets/99-inkbridge.rules package/etc/udev/rules.d/
-          mkdir -p package/usr/share/icons/hicolor/512x512/apps
-          cp assets/inkbridge.png package/usr/share/icons/hicolor/512x512/apps/
-
-          # 3. Create Control File
-          echo "Package: inkbridge" > package/DEBIAN/control
-          echo "Version: ${GITHUB_REF#refs/tags/v}" >> package/DEBIAN/control
-          echo "Architecture: amd64" >> package/DEBIAN/control
-          echo "Maintainer: Your Name <you@example.com>" >> package/DEBIAN/control
-          echo "Depends: libc6, libqt5core5a, libqt5gui5, libqt5qml5, libqt5quick5, libusb-1.0-0" >> package/DEBIAN/control
-          echo "Description: Graphics Tablet Driver for Android Devices" >> package/DEBIAN/control
-
-          # 4. Build .deb
-          dpkg-deb --build package inkbridge-${GITHUB_REF#refs/tags/v}_amd64.deb
-
-      - name: Upload .deb Artifact
-        uses: actions/upload-artifact@v3
+          cmake -S inkbridge-desktop -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: cd build && cpack -G DEB
+      - name: Check that the package installs
+        run: sudo apt-get install -y ./build/*.deb
+      - uses: actions/upload-artifact@v4
         with:
           name: inkbridge-deb
-          path: inkbridge-*.deb
+          path: build/*.deb
 
-  # ------------------------------------------------------------------
-  # JOB 2: BUILD .RPM (Fedora/OpenSUSE)
-  # ------------------------------------------------------------------
-  build-rpm:
+  rpm:
     runs-on: ubuntu-latest
-    container: fedora:latest # Run inside a Fedora container!
+    container: fedora:latest
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Install Dependencies
+      - uses: actions/checkout@v4
+      - name: Install dependencies
         run: |
-          dnf install -y gcc-c++ make qt5-qtbase-devel qt5-qtdeclarative-devel \
-            qt5-qtquickcontrols2-devel libusb1-devel rpm-build
-
-      - name: Build Project
+          dnf install -y gcc-c++ cmake rpm-build qt5-qtbase-devel qt5-qtdeclarative-devel \
+            qt5-qtsvg-devel qt5-qtconnectivity-devel libusb1-devel
+      - name: Build
         run: |
-          mkdir build && cd build
-          qmake-qt5 ../InkBridge.pro
-          make -j$(nproc)
-
-      - name: Build RPM
-        run: |
-          mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-          
-          # Create Spec File
-          cat <<EOF > rpmbuild/SPECS/inkbridge.spec
-          Name:       inkbridge
-          Version:    ${GITHUB_REF#refs/tags/v}
-          Release:    1%{?dist}
-          Summary:    Graphics Tablet Driver for Android
-          License:    MIT
-          
-          %description
-          Turn your Android device into a professional graphics tablet.
-
-          %install
-          # 1. Create Directories
-          mkdir -p %{buildroot}/usr/bin
-          mkdir -p %{buildroot}/etc/udev/rules.d
-          mkdir -p %{buildroot}/usr/share/applications
-          mkdir -p %{buildroot}/usr/share/icons/hicolor/512x512/apps
-
-          # 2. Copy Files
-          cp /__w/InkBridge/InkBridge/build/inkbridge %{buildroot}/usr/bin/
-          cp /__w/InkBridge/InkBridge/assets/99-inkbridge.rules %{buildroot}/etc/udev/rules.d/
-          cp /__w/InkBridge/InkBridge/assets/inkbridge.desktop %{buildroot}/usr/share/applications/
-          cp /__w/InkBridge/InkBridge/assets/inkbridge.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/
-
-          %files
-          /usr/bin/inkbridge
-          /etc/udev/rules.d/99-inkbridge.rules
-          /usr/share/applications/inkbridge.desktop
-          /usr/share/icons/hicolor/512x512/apps/inkbridge.png
-          EOF
-          
-          rpmbuild -bb rpmbuild/SPECS/inkbridge.spec --define "_topdir $(pwd)/rpmbuild"
-
-      - name: Upload RPM Artifact
-        uses: actions/upload-artifact@v3
+          cmake -S inkbridge-desktop -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+      - name: Package
+        run: cd build && cpack -G RPM
+      - name: Check that the package installs
+        run: dnf install -y ./build/*.rpm
+      - uses: actions/upload-artifact@v4
         with:
           name: inkbridge-rpm
-          path: rpmbuild/RPMS/*/*.rpm
+          path: build/*.rpm
 
-  # ------------------------------------------------------------------
-  # JOB 3: ARCH LINUX (AUR)
-  # ------------------------------------------------------------------
-  build-arch:
+  arch:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - uses: actions/checkout@v3
-      
-      - name: Install Base Devel
-        run: pacman -Syu --noconfirm base-devel qt5-base qt5-declarative qt5-quickcontrols2 libusb git
-
-      - name: Verify Build (PKGBUILD Test)
+      - uses: actions/checkout@v4
+      - name: Build this checkout with the PKGBUILD
         run: |
-          # Create a dummy user because makepkg can't run as root
-          useradd builder -m
-          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
-          chown -R builder:builder .
-          
-          # Switch to user and build
-          su builder -c "makepkg -s --noconfirm"
-          
-      # Note: Usually you don't upload the binary for Arch, 
-      # you just upload the PKGBUILD to the AUR. 
-      # This step just verifies your PKGBUILD works.
+          pacman -Syu --noconfirm base-devel git cmake qt5-base qt5-declarative \
+            qt5-quickcontrols2 qt5-graphicaleffects qt5-svg bluez-libs libusb
+          useradd -m builder
+
+          # Qt 5 Bluetooth is only in the AUR
+          su builder -c "git clone --depth 1 https://aur.archlinux.org/qt5-connectivity.git ~/qtc && cd ~/qtc && MAKEFLAGS=-j$(nproc) makepkg --noconfirm --nocheck"
+          pacman -U --noconfirm /home/builder/qtc/qt5-connectivity-5*.pkg.tar.zst
+
+          # makepkg uses a local file over the download, so test this commit
+          # rather than the last released tag.
+          . ./PKGBUILD
+          mkdir /tmp/pkg && cp PKGBUILD /tmp/pkg/
+          tar czf "/tmp/pkg/$pkgname-$pkgver.tar.gz" --exclude=.git --transform "s|^\.|InkBridge-$pkgver|" .
+          chown -R builder /tmp/pkg
+          su builder -c "cd /tmp/pkg && makepkg --noconfirm"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [deb, rpm, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --generate-notes --repo "$GITHUB_REPOSITORY"

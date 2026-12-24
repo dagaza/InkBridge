@@ -120,9 +120,38 @@ install(TARGETS InkBridge
 )
 
 # Standard Linux Desktop integrations
-install(FILES resources/io.github.androidvirtualpen.virtualpen.desktop DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications/)
-install(FILES resources/io.github.androidvirtualpen.virtualpen.svg DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps/)
-install(FILES resources/io.github.androidvirtualpen.virtualpen.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo/)
+install(FILES assets/inkbridge.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES assets/inkbridge.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps)
+# udev only reads fixed locations, so this deliberately ignores the prefix's
+# library directory (which may be lib64 or lib/x86_64-linux-gnu).
+set(UDEV_RULES_DIR "lib/udev/rules.d" CACHE STRING "Where to install the udev rules")
+install(FILES assets/70-inkbridge.rules DESTINATION ${UDEV_RULES_DIR})
+
+# Packages: cpack -G DEB, or cpack -G RPM
+set(CPACK_PACKAGE_NAME "inkbridge")
+set(CPACK_PACKAGE_CONTACT "Dan Zadobrischi <dan.zadobrischi@gmail.com>")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Use an Android device as a graphics tablet")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/dagaza/InkBridge")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_STRIP_FILES ON)
+
+# Shared libraries are detected; QML modules are loaded at run time, so list them.
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "qml-module-qtquick2, qml-module-qtquick-window2, qml-module-qtquick-controls2, qml-module-qtquick-templates2, qml-module-qtquick-layouts, qml-module-qtgraphicaleffects, libqt5svg5")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "bluez")
+set(CPACK_DEBIAN_PACKAGE_SECTION "graphics")
+set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst")
+
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-only")
+set(CPACK_RPM_PACKAGE_REQUIRES "qt5-qtquickcontrols2, qt5-qtgraphicaleffects, qt5-qtsvg")
+set(CPACK_RPM_POST_INSTALL_SCRIPT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst")
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+    /usr/share/applications /usr/share/icons /usr/share/icons/hicolor
+    /usr/share/icons/hicolor/512x512 /usr/share/icons/hicolor/512x512/apps
+    /usr/lib/udev /usr/lib/udev/rules.d)
+include(CPack)
 
 add_custom_command(TARGET InkBridge POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

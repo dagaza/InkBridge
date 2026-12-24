@@ -1,0 +1,20 @@
+# InkBridge device permissions
+#
+# "uaccess" gives access to whoever is logged in at the machine, so no group
+# membership or re-login is needed. It only works in files numbered below 73.
+
+# Virtual tablet
+KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", GROUP="input", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+ACTION=="remove", GOTO="inkbridge_end"
+SUBSYSTEM!="usb", GOTO="inkbridge_end"
+ENV{DEVTYPE}!="usb_device", GOTO="inkbridge_end"
+
+# Brands that InkBridge connects to automatically (see AUTO_VENDORS in
+# backend.cpp). 18d1 is also what every device becomes in accessory mode.
+ATTR{idVendor}=="18d1|04e8|2717|22b8|12d1|339b|2a70|22d9|2d95|0fce|1004|0bb4|2e04|1bbb|2ae5|1949", TAG+="uaccess"
+
+# Any other Android device: exposes an ADB or MTP interface
+ENV{ID_USB_INTERFACES}=="*:ff4201:*|*:060101:*", TAG+="uaccess"
+
+LABEL="inkbridge_end"

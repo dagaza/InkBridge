@@ -50,59 +50,55 @@ Connecting Android to Linux over a standard home network is notoriously unreliab
 ## 🚀 Installation & Build
 
 ### **Option 1: The Quick Way (Recommended)**
-If you downloaded a release, simply run the included setup script to configure your system permissions and install the desktop shortcut:
+Download the package for your distribution from the [releases page](https://github.com/dagaza/InkBridge/releases) and install it. It sets up device permissions for you:
 
 ```bash
-chmod +x INSTALL.sh
-sudo ./INSTALL.sh
+sudo apt install ./inkbridge_*_amd64.deb     # Ubuntu, Debian, Mint
+sudo dnf install ./inkbridge-*.x86_64.rpm    # Fedora
 ```
-*Note: You will need to log out and log back in once for the permission changes to take effect.*
+
+On Arch, build the included `PKGBUILD` with `makepkg -si` (it needs `qt5-connectivity` from the AUR).
 
 ### **Option 2: Building from Source**
 
 #### Prerequisites
-* **Qt 5.12+** (Core, Gui, Qml, Quick, Concurrent)
+* **Qt 5.15** (Quick, Svg, Network, Bluetooth). Qt 6 is not supported yet.
 * **libusb-1.0** (Development headers)
-* **C++20** compliant compiler (GCC/Clang)
+* **CMake 3.16+** and a **C++20** compiler (GCC/Clang)
 
 #### Building the Linux Client
 ```bash
-# Clone the repository
-git clone [https://github.com/yourusername/InkBridge.git](https://github.com/yourusername/InkBridge.git)
+git clone https://github.com/dagaza/InkBridge.git
 cd InkBridge
 
 # Install dependencies (Ubuntu/Debian example)
-sudo apt install build-essential qt5-default libusb-1.0-0-dev
+sudo apt install build-essential cmake pkg-config qtbase5-dev qtdeclarative5-dev \
+    libqt5svg5-dev qtconnectivity5-dev libusb-1.0-0-dev \
+    qml-module-qtquick-controls2 qml-module-qtquick-layouts \
+    qml-module-qtquick-window2 qml-module-qtgraphicaleffects
 
-# Build with qmake
-mkdir build && cd build
-qmake ../InkBridge.pro
-make -j$(nproc)
+cmake -S inkbridge-desktop -B inkbridge-desktop/build
+cmake --build inkbridge-desktop/build -j$(nproc)
+
+# Optional: run the tests
+ctest --test-dir inkbridge-desktop/build --output-on-failure
+
+# Install the program, launcher and device permissions
+sudo ./INSTALL.sh
 ```
 
-#### Setting up Permissions (`uinput`)
-To allow InkBridge to create a virtual tablet device without running as root (sudo), you must configure `udev` rules.
+#### Building the Android App
+Open `inkbridge-android` in Android Studio, or with JDK 17+ run `./gradlew testDebugUnitTest assembleDebug` inside it.
 
-1.  Create the rule file:
-    ```bash
-    sudo nano /etc/udev/rules.d/99-inkbridge.rules
-    ```
-2.  Paste the following content:
-    ```bash
-    # Allow access to uinput for virtual device creation
-    KERNEL=="uinput", MODE="0660", GROUP="input"
+#### Device Permissions
+InkBridge runs without root. The packages and `INSTALL.sh` install [`70-inkbridge.rules`](inkbridge-desktop/assets/70-inkbridge.rules), which lets the logged-in user create the virtual tablet (`/dev/uinput`) and talk to Android devices over USB. To do it by hand:
 
-    # Optional: Allow access to Android USB devices (Samsung/Google/etc)
-    SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", MODE="0666", GROUP="plugdev"
-    SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", MODE="0666", GROUP="plugdev"
-    ```
-3.  Apply changes:
-    ```bash
-    sudo udevadm control --reload-rules
-    sudo udevadm trigger
-    sudo usermod -aG input $USER
-    ```
-    *(Note: You may need to logout and login for group changes to take effect).*
+```bash
+sudo cp inkbridge-desktop/assets/70-inkbridge.rules /etc/udev/rules.d/
+sudo modprobe uinput
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
 
 ## 🎮 Usage
 
@@ -114,6 +110,7 @@ To allow InkBridge to create a virtual tablet device without running as root (su
 * Connect your device via USB
 * Accept the *"Open with InkBridge"* prompt on your Android device (confirmation window will appear when plugging in the USB cable)
 * Start drawing
+* *Tablet not detected?* Pick it under "Tablet not detected over USB?" at the bottom of the desktop app. This is needed for some brands, such as Lenovo and ASUS.
 
 ### Via Wi-Fi Direct (Recommended Wireless):
 * Press Connect via *Wi-Fi Direct* on the desktop app
@@ -142,7 +139,7 @@ This happens if the Linux kernel (`cdc_acm` or `usbfs`) grabs the Android device
 * *Fix:* Ensure you have set the "Map to Screen" option correctly in the UI. If the coordinates are out of bounds relative to the selected monitor, clicks may be rejected.
 
 **Tilt is inverted**
-* *Fix:* Check the "Fix Rotation (Swap X/Y)" checkbox in the Advanced Settings if you are using the tablet in a different orientation than the PC screen.
+* *Fix:* Update both apps; versions up to 1.0.0 reported tilt incorrectly. If the tablet is turned relative to the PC screen, also check "Fix Rotation (Swap X/Y)" in the Advanced Settings.
 
 **Bluetooth feels a bit laggy or "floaty"**
 * Fix: This is unfortunately an unavoidable hardware limitation. Standard Bluetooth mice use the HID profile (7-15ms latency), which operates at the hardware controller level. InkBridge must use the SPP/RFCOMM profile (30-80ms with 150ms spikes) because Android does not expose HID for custom data streams. The delay happens inside Android's internal radio scheduler, not the app. If you need lower latency, switch to Wi-Fi Direct or USB.

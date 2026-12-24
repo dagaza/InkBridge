@@ -1,32 +1,24 @@
-Maintainer: Dan Zadobrischi <dan.zadobrischi@gmail.com>
+# Maintainer: Dan Zadobrischi <dan.zadobrischi@gmail.com>
 pkgname=inkbridge
-pkgver=0.2.1
+pkgver=1.0.0
 pkgrel=1
-pkgdesc="Turn your Android Stylus device into a professional Graphics Tablet"
+pkgdesc="Use an Android device as a graphics tablet"
 arch=('x86_64')
 url="https://github.com/dagaza/InkBridge"
-license=('MIT')
-depends=('qt5-base' 'qt5-declarative' 'qt5-quickcontrols2' 'libusb')
-makedepends=('qt5-tools' 'gcc')
-source=("https://github.com/dagaza/InkBridge/archive/v$pkgver.tar.gz")
-sha256sums=('SKIP') # You should update this with the real hash of your tar.gz
+license=('GPL-3.0-only')
+depends=('qt5-base' 'qt5-declarative' 'qt5-quickcontrols2' 'qt5-graphicaleffects' 'qt5-svg' 'libusb'
+         'qt5-connectivity') # AUR
+makedepends=('cmake')
+optdepends=('bluez: Bluetooth connections')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP') # Run updpkgsums before publishing to the AUR
 
 build() {
-    cd "$pkgname-$pkgver"
-    qmake
-    make
+    cmake -S "InkBridge-$pkgver/inkbridge-desktop" -B build \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
+    cmake --build build
 }
 
 package() {
-    cd "$pkgname-$pkgver"
-    
-    # Binaries and Configs
-    install -Dm755 inkbridge "$pkgdir/usr/bin/inkbridge"
-    install -Dm644 assets/99-inkbridge.rules "$pkgdir/etc/udev/rules.d/99-inkbridge.rules"
-    
-    # Desktop Entry
-    install -Dm644 assets/inkbridge.desktop "$pkgdir/usr/share/applications/inkbridge.desktop"
-    
-    # Icon (New Line)
-    install -Dm644 assets/inkbridge.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/inkbridge.png"
+    DESTDIR="$pkgdir" cmake --install build
 }

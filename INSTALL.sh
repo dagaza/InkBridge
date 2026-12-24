@@ -1,40 +1,35 @@
-```bash
 #!/bin/bash
+#
+# Sets up InkBridge on this computer: device permissions, application launcher
+# and, when it has been built, the program itself.
+#
+#   sudo ./INSTALL.sh
 
-# InkBridge v1.0.0 - Linux Setup Script
-# This script installs udev rules and configures permissions.
+set -euo pipefail
 
-echo "🎨 Starting InkBridge Setup..."
-
-# 1. Check for root/sudo
-if [ "$EUID" -ne 0 ]; then 
-  echo "Please run as root (use sudo ./INSTALL.sh)"
-  exit
+if [ "$EUID" -ne 0 ]; then
+    echo "Please run as root: sudo ./INSTALL.sh" >&2
+    exit 1
 fi
 
-# 2. Install udev rules
-echo "📦 Installing udev rules..."
-cp assets/99-inkbridge.rules /etc/udev/rules.d/
-udevadm control --reload-rules
-udevadm trigger
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DESKTOP="$HERE/inkbridge-desktop"
+BINARY="$DESKTOP/build/InkBridge"
 
-# 3. Setup User Groups
-# We get the 'real' user if run with sudo
-REAL_USER=${SUDO_USER:-$USER}
+echo "Installing device permissions..."
+install -Dm644 "$DESKTOP/assets/70-inkbridge.rules" /etc/udev/rules.d/70-inkbridge.rules
+rm -f /etc/udev/rules.d/99-inkbridge.rules # Installed by earlier versions
+sh "$DESKTOP/packaging/postinst"
 
-echo "👥 Adding $REAL_USER to 'input' and 'plugdev' groups..."
-groupadd -f input
-groupadd -f plugdev
-usermod -aG input "$REAL_USER"
-usermod -aG plugdev "$REAL_USER"
+echo "Installing the launcher..."
+install -Dm644 "$DESKTOP/assets/inkbridge.png" /usr/share/icons/hicolor/512x512/apps/inkbridge.png
+install -Dm644 "$DESKTOP/assets/inkbridge.desktop" /usr/share/applications/inkbridge.desktop
 
-# 4. Install Desktop Entry & Icon
-echo "🖥️  Installing Desktop shortcut..."
-mkdir -p /usr/share/icons/hicolor/512x512/apps
-cp assets/inkbridge.png /usr/share/icons/hicolor/512x512/apps/
-cp assets/inkbridge.desktop /usr/share/applications/
+if [ -x "$BINARY" ]; then
+    echo "Installing the program..."
+    install -Dm755 "$BINARY" /usr/bin/InkBridge
+elif ! command -v InkBridge >/dev/null; then
+    echo "Note: InkBridge is not built yet. Build it (see README.md), then run this again."
+fi
 
-echo "✅ Setup Complete!"
-echo "⚠️  IMPORTANT: Please log out and log back in for group changes to take effect."
-echo "🚀 You can now find InkBridge in your Application Launcher."
-```
+echo "Done. If your tablet is already plugged in, unplug it and plug it back in."
