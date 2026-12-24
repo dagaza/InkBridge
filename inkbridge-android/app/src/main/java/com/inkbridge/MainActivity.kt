@@ -27,14 +27,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 
@@ -170,13 +167,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             val isDark = currentNightMode != AppCompatDelegate.MODE_NIGHT_NO
-            val colorScheme = if (isDark) {
-                darkColorScheme(primary = Color(0xFFBB86FC), secondary = Color(0xFF03DAC5), background = Color(0xFF121212), surface = Color(0xFF1E1E1E))
-            } else {
-                lightColorScheme(primary = Color(0xFF6200EE), secondary = Color(0xFF03DAC5), background = Color(0xFFF5F5F5), surface = Color(0xFFFFFFFF))
-            }
-
-            MaterialTheme(colorScheme = colorScheme) {
+            MaterialTheme(colorScheme = inkBridgeColors(isDark)) {
                 LaunchedEffect(uiState.isConnected) {
                     if (uiState.isConnected) {
                         if (wakeLock?.isHeld == false) wakeLock?.acquire(10 * 60 * 1000L)

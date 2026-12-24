@@ -2,26 +2,19 @@ package com.inkbridge
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 
 /**
  * BluetoothDevicePickerDialog
@@ -50,133 +43,28 @@ fun BluetoothDevicePickerDialog(
     onDeviceSelected: (BluetoothDevice) -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 560.dp)
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-
-                // ----- Header -----
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Bluetooth,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Connect via Bluetooth",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+    MenuDialog(
+        icon = Icons.Default.Bluetooth,
+        title = "Connect via Bluetooth",
+        onDismiss = onDismiss,
+        buttons = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Button(onClick = onScanRequested, enabled = !isScanning) {
+                if (isScanning) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
-
-                Text(
-                    text = "Make sure the InkBridge desktop app is running and Bluetooth is enabled on your PC.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
-                )
-
-                HorizontalDivider()
-
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    // ----- Section: Paired devices -----
-                    item {
-                        SectionHeader(title = "Paired Devices")
-                    }
-
-                    if (pairedDevices.isEmpty()) {
-                        item {
-                            EmptyHint("No paired devices found. Pair your PC in Android Bluetooth settings first.")
-                        }
-                    } else {
-                        items(pairedDevices, key = { it.address }) { device ->
-                            DeviceRow(
-                                device = device,
-                                isPaired = true,
-                                onClick = { onDeviceSelected(device) }
-                            )
-                        }
-                    }
-
-                    // ----- Section: Nearby devices -----
-                    item {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider()
-                        SectionHeader(title = "Nearby Devices")
-                    }
-
-                    if (nearbyDevices.isEmpty() && !isScanning) {
-                        item {
-                            EmptyHint("Tap \"Scan\" below to discover nearby devices.")
-                        }
-                    }
-
-                    if (nearbyDevices.isEmpty() && isScanning) {
-                        item {
-                            EmptyHint("Scanning... make sure the PC is discoverable.")
-                        }
-                    }
-
-                    items(nearbyDevices, key = { it.address }) { device ->
-                        DeviceRow(
-                            device = device,
-                            isPaired = false,
-                            onClick = { onDeviceSelected(device) }
-                        )
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-
-                // ----- Footer: scan button + dismiss -----
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Scan button with spinning icon while active
-                    val rotation by rememberInfiniteTransition(label = "scan_spin")
-                        .animateFloat(
-                            initialValue = 0f,
-                            targetValue = 360f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(1200, easing = LinearEasing)
-                            ),
-                            label = "scan_rotation"
-                        )
-
-                    OutlinedButton(
-                        onClick = onScanRequested,
-                        enabled = !isScanning
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.BluetoothSearching,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .then(if (isScanning) Modifier.rotate(rotation) else Modifier)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isScanning) "Scanning..." else "Scan")
-                    }
-
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel")
-                    }
-                }
+                Text(if (isScanning) "Scanning" else "Scan")
             }
+        }
+    ) {
+        Hint("Make sure the InkBridge desktop app is running and Bluetooth is enabled on your PC.")
+
+        DeviceSection("Paired devices", pairedDevices, onDeviceSelected) {
+            Hint("No paired devices found. Pair your PC in Android Bluetooth settings first.")
+        }
+        DeviceSection("Nearby devices", nearbyDevices, onDeviceSelected) {
+            Hint(if (isScanning) "Looking for devices. Make sure the PC is discoverable." else "Tap Scan to look for nearby devices.")
         }
     }
 }
@@ -185,75 +73,68 @@ fun BluetoothDevicePickerDialog(
 // Internal sub-composables
 // ---------------------------------------------------------------------------
 
+@Composable
+private fun DeviceSection(
+    title: String,
+    devices: List<BluetoothDevice>,
+    onDeviceSelected: (BluetoothDevice) -> Unit,
+    whenEmpty: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (devices.isEmpty()) whenEmpty()
+        for (device in devices) DeviceRow(device, onClick = { onDeviceSelected(device) })
+    }
+}
+
 @SuppressLint("MissingPermission")
 @Composable
-private fun DeviceRow(
-    device: BluetoothDevice,
-    isPaired: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun DeviceRow(device: BluetoothDevice, onClick: () -> Unit) {
+    // Use a computer icon for desktop-class devices, phone for others
+    val icon = when (device.bluetoothClass?.majorDeviceClass) {
+        android.bluetooth.BluetoothClass.Device.Major.COMPUTER -> Icons.Default.Computer
+        android.bluetooth.BluetoothClass.Device.Major.PHONE    -> Icons.Default.PhoneAndroid
+        else                                                    -> Icons.Default.Bluetooth
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        // Use a computer icon for desktop-class devices, phone for others
-        val icon = when (device.bluetoothClass?.majorDeviceClass) {
-            android.bluetooth.BluetoothClass.Device.Major.COMPUTER -> Icons.Default.Computer
-            android.bluetooth.BluetoothClass.Device.Major.PHONE    -> Icons.Default.PhoneAndroid
-            else                                                    -> Icons.Default.Bluetooth
-        }
-
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp)
-        )
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = device.name ?: "Unknown Device",
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp
-            )
-            Text(
-                text = device.address,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (isPaired) {
-            Text(
-                text = "Paired",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GradientIcon(icon, 24.dp)
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = device.name ?: "Unknown Device",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = device.address,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-    )
-}
-
-@Composable
-private fun EmptyHint(text: String) {
+private fun Hint(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
