@@ -171,6 +171,14 @@ Tablets try to set up a direct link (TDLS) to the PC when there is a lot of traf
 **Bluetooth feels a bit laggy or "floaty"**
 * Fix: This is unfortunately an unavoidable hardware limitation. Standard Bluetooth mice use the HID profile (7-15ms latency), which operates at the hardware controller level. InkBridge must use the SPP/RFCOMM profile (30-80ms with 150ms spikes) because Android does not expose HID for custom data streams. The delay happens inside Android's internal radio scheduler, not the app. If you need lower latency, switch to Wi-Fi Direct or USB.
 
+## ☕ Support InkBridge
+
+InkBridge is free and open source, without ads or locked features. If it is useful to you, you can support its continued development:
+
+* **[Buy me a coffee on Ko-fi](https://ko-fi.com/dagaza)**
+* **Star the project** on GitHub, so that others can find it.
+* **[Report a problem or suggest a feature](https://github.com/dagaza/InkBridge/issues).** Mentioning your tablet and Linux distribution helps a lot.
+
 ## ❤️ Acknowledgments & Credits
 
 This project was originally inspired by the "Android Virtual Pen" application.
