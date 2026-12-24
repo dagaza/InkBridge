@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Use an Android device as a graphics tablet"
 arch=('x86_64')
 url="https://github.com/dagaza/InkBridge"
-license=('GPL-3.0-only')
+license=('AGPL-3.0-or-later')
 depends=('qt5-base' 'qt5-declarative' 'qt5-quickcontrols2' 'qt5-graphicaleffects' 'qt5-svg' 'libusb'
          'qt5-connectivity') # AUR
 makedepends=('cmake')

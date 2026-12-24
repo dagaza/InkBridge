@@ -185,7 +185,7 @@ While the original project is no longer maintained, it served as the proof-of-co
 
 ## 📄 License
 
-This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
+This project is licensed under the **GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later)**, like the "Android Virtual Pen" project it is based on.
 
 You are free to:
 
@@ -195,10 +195,11 @@ You are free to:
 * Distribute modified versions
 
 Under the following terms:
-* Any derivative work must also be licensed under GPL-3.0
+* Any derivative work must also be licensed under AGPL-3.0
 * The full source code must be made available when distributing the software
+* If you let others use a modified version over a network, you must offer them its source code as well
 * License notices and copyright statements must be preserved
 
 This project is distributed **without any warranty**, including without implied warranties of merchantability or fitness for a particular purpose. See the full license text for details.
 
-The complete license text is available in the LICENSE file in this repository or at https://www.gnu.org/licenses/gpl-3.0.en.html 
+The complete license text is available in the [LICENSE](LICENSE) file in this repository or at https://www.gnu.org/licenses/agpl-3.0.html 
