@@ -8,11 +8,13 @@ InkBridge transforms any Android device into a high-precision, system-wide input
 
 Because it acts as a native hardware input device, it works flawlessly with **any** software on your computer—from creative powerhouses like **Krita, Blender, GIMP, and Inkscape**, to simple whiteboarding tools, PDF annotators, and even general desktop navigation.
 
+**[⬇️ Download the latest release](https://github.com/dagaza/InkBridge/releases/latest)** for Ubuntu, Debian, Mint, Fedora and Android, or see [Installation](#-installation--build).
+
 ### 🌐 Wired & Wireless Freedom
-Engineered for near-zero latency and professional-grade control, InkBridge offers three dedicated connection protocols to fit your workflow:
-* **USB (AOA):** The gold standard. Bypasses standard network layers for rock-solid, absolute zero-latency wired performance.
+Engineered for low latency and professional-grade control, InkBridge offers four ways to connect:
+* **USB (AOA):** The gold standard. Bypasses standard network layers for a rock-solid wired connection with the fastest response.
 * **Home Wi-Fi:** Draw over the network your devices are already on, and keep your internet connection.
-* **Wi-Fi Direct:** High-speed, tether-free creativity. Creates a secure, peer-to-peer tunnel that automatically bypasses complex Linux firewall and router configurations.
+* **Wi-Fi Direct:** Fast and cable-free, without a router. The tablet creates its own encrypted network, and there is nothing to set up in your firewall.
 * **Bluetooth:** A convenient, completely wireless backup option for quick sketching and casual navigation on the go.
 
 #### Desktop UI
@@ -23,17 +25,18 @@ Engineered for near-zero latency and professional-grade control, InkBridge offer
 
 ## ✨ Key Features
 
-* **Universal Input:** Supports S-Pen (Pressure/Tilt), capacitive styluses, and multi-touch finger input.
-* **USB Wired Connection:** Uses the **Android Open Accessory (AOA)** protocol for near-zero latency input.
+* **Universal Input:** Supports S-Pen (Pressure/Tilt), capacitive styluses, and finger input.
+* **Wired and Wireless:** USB through the **Android Open Accessory (AOA)** protocol, home Wi-Fi, Wi-Fi Direct and Bluetooth. Wi-Fi reconnects by itself after a drop.
 * **Professional-Grade Input Support:**
     * **Editable Pressure Curve:** Drag the curve to match your hand, or start from a preset (4096 levels).
     * **True 3D Tilt:** Projects Android sensor data to standard Linux EV_ABS tilt axes (-90° to +90°).
     * **Reliable Eraser:** "Clean Handover" protocol ensures 100% reliable tool switching between Pen and Eraser during hover or active strokes.
-    * **Finger/Stylus-only Input Options:** Choose between finger or stylus-only input to ensure touching the screen with your hand won't cause unwanted inputs.
+    * **Programmable Pen Button:** Eraser, right click, middle click or nothing.
+    * **Palm Rejection:** The pen takes over from a resting hand. In stylus-only mode, touches are ignored altogether.
 * **Linux Native Virtual Driver:** Creates a system-level `uinput` device ("pen-emu") compatible with X11 and Wayland (libinput). Use your stylus as a mouse.
 * **Modern Desktop UI (Qt/QML):**
     * **Multi-Monitor Mapping:** Select exactly which screen the tablet maps to.
-    * **Customizable Physics:** Shape the pressure curve and choose what the pen button does.
+    * **Keep Proportions:** Circles stay circles, even if the tablet and the screen have different shapes.
     * **Rotation Correction:** Swap X/Y axes for landscape/portrait mismatches.
     * **Theming:** Built-in Dark and Light modes for both the desktop and Android apps.
 * **Zero Bloat:** Minimalistic UI and software implementation
@@ -42,8 +45,8 @@ Engineered for near-zero latency and professional-grade control, InkBridge offer
 
 InkBridge is a complete modernization of the Linux-Android drawing pipeline:
 
-1.  **Android App (Sender):** Written in **Kotlin**. Captures raw `MotionEvent` data, converts Tilt/Orientation radians to degrees, and streams packed binary structs via USB.
-2.  **Linux Desktop Client (Receiver):** Written in **C++20** with **Qt/QML**. Claims the USB device, decodes the stream, and injects events into the Linux kernel via `uinput`.
+1.  **Android App (Sender):** Written in **Kotlin**. Captures raw `MotionEvent` data, converts Tilt/Orientation radians to degrees, and streams packed binary structs over USB, Wi-Fi or Bluetooth.
+2.  **Linux Desktop Client (Receiver):** Written in **C++20** with **Qt/QML**. Connects to the tablet, decodes the stream, and injects events into the Linux kernel via `uinput`.
 
 ### Home Wi-Fi or Wi-Fi Direct?
 **Home Wi-Fi** is the easiest: both devices stay on the network they already use. Strokes pass through your router, so they can stutter when it is busy or far away. **Wi-Fi Direct** connects the two devices without a router, which is faster and works anywhere, but your PC leaves its current Wi-Fi network meanwhile.
@@ -55,14 +58,20 @@ Wi-Fi Direct is encrypted. On home Wi-Fi the pen data itself is not, so somebody
 ## 🚀 Installation & Build
 
 ### **Option 1: The Quick Way (Recommended)**
-Download the package for your distribution from the [releases page](https://github.com/dagaza/InkBridge/releases) and install it. It sets up device permissions for you. The APK for your Android device is on the same page.
+Get both parts from the [latest release](https://github.com/dagaza/InkBridge/releases/latest).
+
+**On your PC,** download the package for your distribution and install it. It sets up device permissions for you.
 
 ```bash
-sudo apt install ./inkbridge_*_amd64.deb     # Ubuntu, Debian, Mint
+sudo apt install ./inkbridge_*_amd64.deb     # Ubuntu 22.04, Debian 12, Mint 21, or newer
 sudo dnf install ./inkbridge-*.x86_64.rpm    # Fedora
 ```
 
 On Arch, build the included `PKGBUILD` with `makepkg -si` (it needs `qt5-connectivity` from the AUR).
+
+**On your tablet or phone** (Android 7 or newer), download and open `InkBridge-*.apk`. Android asks you to allow installing apps from your browser or file manager first.
+
+When you update, update both. Wi-Fi in version 1.1.0 and newer doesn't work with 1.0.0.
 
 ### **Option 2: Building from Source**
 
@@ -107,13 +116,11 @@ sudo udevadm trigger
 
 ## 🎮 Usage
 
-1.  **Install the Android App** on your tablet/phone.
-2.  **Install the desktop App** on your Linux desktop.
-3.  Choose your connection method:
+Install both apps, open InkBridge on your PC and your tablet, and choose how to connect:
 
-### Via USB (Recommended for 0ms Latency):
+### Via USB (Recommended, Fastest Response):
 * Connect your device via USB
-* Accept the *"Open with InkBridge"* prompt on your Android device (confirmation window will appear when plugging in the USB cable)
+* Accept the *"Open with InkBridge"* prompt on your Android device (confirmation window will appear when plugging in the USB cable). If it doesn't appear, open the app and tap *USB*
 * Start drawing
 * *Tablet not detected?* Pick it under "Tablet not detected over USB?" at the bottom of the desktop app. This is needed for some brands, such as Lenovo and ASUS.
 
@@ -128,18 +135,19 @@ sudo udevadm trigger
 * Press *Connect via WiFi* on the desktop app and enter that password
 * In your PC's Wi-Fi settings, join the network (`DIRECT-IB-InkBridge-…`) with the same password
 * Drawing starts by itself, and reconnects by itself if the signal drops. The password is remembered, so next time you only need to join the network (on Android 9 and older it changes every time)
-* *Update both apps together: versions up to 1.0.0 cannot connect to newer ones over Wi-Fi.*
 * *Note: Your PC will disconnect from your current Wi-Fi connection. It is highly recommended to use an Ethernet connection for your PC if you need internet access while drawing.*
 
 ### Via Bluetooth (Backup Option):
 * Pair your tablet and PC in your system Bluetooth settings
-* Tap *Bluetooth* in the Android app and select your PC in the discovered devices list.
-
+* Press *Start Bluetooth* on the desktop app
+* Tap *Bluetooth* on the Android app and select your PC in the list
 
 ### Advanced Controls
+* **Stylus Only:** Tap the hand icon at the top right of the Android app to ignore fingers and palms. It turns into a pencil while this is on.
 * **Pressure Curve:** Choose *Soft*, *Linear* or *Firm*, or drag the points. The first point sets how light a touch still registers, the last one how hard you have to press for full thickness. A green dot shows your current pressure while you draw.
 * **Pen Button:** Makes the button on the side of the pen an eraser (default), a right click, a middle click, or nothing. The eraser end of a pen, if it has one, always erases.
 * **Keep Proportions:** Makes circles stay circles when the tablet and the screen have different shapes. The whole screen stays reachable; a strip along two edges of the tablet goes unused instead. Off by default.
+* **Fix Rotation (Swap X/Y):** For holding the tablet upright while drawing on a landscape screen, or the other way around.
 * **Reset Connection:** If the device gets stuck or the USB handle is busy, click the "Reset Connection" button in the sidebar to force a USB bus reset and driver re-attachment.
 
 ## 🔧 Troubleshooting
@@ -167,14 +175,13 @@ Tablets try to set up a direct link (TDLS) to the PC when there is a lot of traf
 
 This project was originally inspired by the "Android Virtual Pen" application.
 
-While the original project is no longer maintained/deprecated, it served as the proof-of-concept for USB AOA digitizer communication. **InkBridge** represents a total rewrite and modernization of that original concept:
+While the original project is no longer maintained, it served as the proof-of-concept for USB AOA digitizer communication. **InkBridge** represents a total rewrite and modernization of that original concept:
 
 * **Refactored Android App:** Complete rewrite from Java to **Kotlin**, optimizing the event loop and sensor data processing.
 * **Refactored Desktop Client:** Complete rewrite from legacy C++ to **C++20**, improving memory safety and concurrency.
 * **Modern UI:** Replaced the archaic GTK/X11 interface with a fluid, hardware-accelerated **Qt Quick (QML)** interface.
 * **New In-App Features:** Added support for **Multi-Monitor Mapping**, **3D Tilt** (Tilt X/Y), and **Eraser Button** support (Linux Kernel Tool Switching).
-* **New Connectivity Features:** Beyond vastly improving the over-USB experience, we have also added full **Bluetooth** and **Wi-Fi Direct (P2P)** support.
-
+* **New Connectivity Features:** Beyond vastly improving the over-USB experience, we have also added full **Bluetooth**, **Wi-Fi Direct (P2P)** and **home Wi-Fi** support.
 
 ## 📄 License
 
