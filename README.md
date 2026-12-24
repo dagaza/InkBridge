@@ -55,7 +55,7 @@ Wi-Fi Direct is encrypted. On home Wi-Fi the pen data itself is not, so somebody
 ## 🚀 Installation & Build
 
 ### **Option 1: The Quick Way (Recommended)**
-Download the package for your distribution from the [releases page](https://github.com/dagaza/InkBridge/releases) and install it. It sets up device permissions for you:
+Download the package for your distribution from the [releases page](https://github.com/dagaza/InkBridge/releases) and install it. It sets up device permissions for you. The APK for your Android device is on the same page.
 
 ```bash
 sudo apt install ./inkbridge_*_amd64.deb     # Ubuntu, Debian, Mint

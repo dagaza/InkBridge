@@ -1,6 +1,6 @@
 # Maintainer: Dan Zadobrischi <dan.zadobrischi@gmail.com>
 pkgname=inkbridge
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Use an Android device as a graphics tablet"
 arch=('x86_64')

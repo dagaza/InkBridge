@@ -1,7 +1,7 @@
 name: Desktop
 
 # Builds, tests and packages the desktop app. Version tags also create a draft
-# release with the packages attached, ready to review and publish.
+# release with the packages attached. Add the signed APK before publishing it.
 on:
   push:
     branches: [main]
@@ -92,6 +92,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -99,4 +100,4 @@ jobs:
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --generate-notes --repo "$GITHUB_REPOSITORY"
+        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "InkBridge ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md

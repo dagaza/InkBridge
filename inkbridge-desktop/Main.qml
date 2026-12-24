@@ -536,7 +536,7 @@ ApplicationWindow {
                     }
                     
                     Label {
-                        text: "v1.0.0"
+                        text: "v" + Qt.application.version
                         font.pixelSize: 11
                         font.weight: Font.Medium
                         color: subTextCol

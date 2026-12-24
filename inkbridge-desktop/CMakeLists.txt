@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # Project Definition
-project(InkBridge VERSION 1.0.0 LANGUAGES CXX C)
+project(InkBridge VERSION 1.1.0 LANGUAGES CXX C)
 
 # -----------------------------------------------------------------------------
 # 1. Project Configuration & C++20 Standard
@@ -83,6 +83,8 @@ target_include_directories(InkBridge PRIVATE
     ${LIBUSB_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
+
+target_compile_definitions(InkBridge PRIVATE INKBRIDGE_VERSION="${PROJECT_VERSION}")
 
 target_link_libraries(InkBridge PRIVATE
     ${QT_LIBS}

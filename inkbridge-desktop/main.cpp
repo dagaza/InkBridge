@@ -16,6 +16,7 @@ int main(int argc, char *argv[])
     // Decides where QSettings stores preferences (~/.config/InkBridge)
     QCoreApplication::setOrganizationName("InkBridge");
     QCoreApplication::setApplicationName("InkBridge");
+    QCoreApplication::setApplicationVersion(INKBRIDGE_VERSION);
 
     // --- NEW: SET WINDOW ICON ---
     // This looks inside the binary's resources (assets.qrc)
