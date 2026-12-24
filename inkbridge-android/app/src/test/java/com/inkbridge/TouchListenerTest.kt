@@ -101,7 +101,26 @@ class TouchListenerTest {
         l.onTouch(view, event(DOWN, pen))
         l.onGenericMotion(view, event(MotionEvent.ACTION_BUTTON_PRESS, pen, buttons = button))
         l.onTouch(view, event(MOVE, pen, buttons = button))
-        assertEquals(listOf(DOWN, MOVE or 32), sent().map { it.action })
+        assertEquals(listOf(DOWN, MOVE or 32, MOVE or 32), sent().map { it.action })
+    }
+
+    @Test fun samsungButtonStrokesAreOrdinaryStrokes() {
+        val l = TouchListener(out)
+        for (action in listOf(211, 213, 212, 211, 214))
+            l.onTouch(view, event(action, pen, buttons = MotionEvent.BUTTON_STYLUS_PRIMARY))
+        assertEquals(
+            listOf(DOWN, MOVE, UP, DOWN, MotionEvent.ACTION_CANCEL).map { it or 32 },
+            sent().map { it.action }
+        )
+    }
+
+    @Test fun buttonIsReportedWhileHoveringStill() {
+        val l = TouchListener(out)
+        val hover = MotionEvent.ACTION_HOVER_MOVE
+        l.onGenericMotion(view, event(hover, pen))
+        l.onGenericMotion(view, event(MotionEvent.ACTION_BUTTON_PRESS, pen, buttons = MotionEvent.BUTTON_STYLUS_PRIMARY))
+        l.onGenericMotion(view, event(MotionEvent.ACTION_BUTTON_RELEASE, pen))
+        assertEquals(listOf(hover, hover or 32, hover), sent().map { it.action })
     }
 
     @Test fun reportsTabletSizeBeforeEveryStroke() {

@@ -674,179 +674,74 @@ ApplicationWindow {
                                 anchors.margins: 24
                                 spacing: 24
 
-                                // Sensitivity
+                                // Pressure curve
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 20
-                                    
-                                    Label {
-                                        text: "Pressure Sensitivity"
-                                        color: textCol
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
-                                        Layout.preferredWidth: 160
-                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                    spacing: 28
+
+                                    PressureCurveEditor {
+                                        theme: window
+                                        Layout.alignment: Qt.AlignTop
                                     }
-                                    
-                                    Slider {
+
+                                    ColumnLayout {
                                         Layout.fillWidth: true
-                                        from: 0
-                                        to: 100
-                                        value: backend.pressureSensitivity
-                                        onMoved: backend.setPressureSensitivity(value)
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: 8
+                                        spacing: 14
 
-                                        ToolTip {
-                                            visible: parent.hovered || parent.pressed
-                                            text: "Adjusts how quickly you reach max thickness. Higher = lighter touch needed."
-                                            delay: 500
-                                            timeout: 3000
-                                        }
-                                        
-                                        background: Rectangle {
-                                            x: parent.leftPadding
-                                            y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                            implicitWidth: 200
-                                            implicitHeight: 6
-                                            width: parent.availableWidth
-                                            height: implicitHeight
-                                            radius: 3
-                                            color: isDark ? "#2a2a2a" : "#e5e5e5"
-                                            
+                                        Label {
+                                            text: "Pressure Curve"
+                                            color: textCol
+                                            font.pixelSize: 14
+                                            font.weight: Font.Medium
                                             Behavior on color { ColorAnimation { duration: animDuration } }
-
-                                            Rectangle {
-                                                width: parent.parent.visualPosition * parent.width
-                                                height: parent.height
-                                                color: accentCol
-                                                radius: 3
-                                                
-                                                Behavior on width { NumberAnimation { duration: 100 } }
-                                            }
                                         }
-                                        
-                                        handle: Rectangle {
-                                            x: parent.leftPadding + parent.visualPosition * (parent.availableWidth - width)
-                                            y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                            width: 22
-                                            height: 22
-                                            radius: 11
-                                            color: "white"
-                                            border.color: accentCol
-                                            border.width: 2
-                                            
-                                            scale: parent.pressed ? 1.1 : 1.0
-                                            Behavior on scale { NumberAnimation { duration: 100 } }
-                                            
-                                            layer.enabled: true
-                                            layer.effect: DropShadow {
-                                                transparentBorder: true
-                                                horizontalOffset: 0
-                                                verticalOffset: 1
-                                                radius: 4.0
-                                                samples: 9
-                                                color: Qt.rgba(0, 0, 0, 0.2)
-                                            }
+                                        ChoiceRow {
+                                            theme: window
+                                            options: ["Soft", "Linear", "Firm"]
+                                            currentIndex: backend.pressurePreset
+                                            onChosen: backend.setPressurePreset(index)
                                         }
-                                    }
-                                    
-                                    Label {
-                                        text: Math.round(backend.pressureSensitivity) + "%"
-                                        color: subTextCol
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
-                                        Layout.preferredWidth: 50
-                                        horizontalAlignment: Text.AlignRight
-                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: "Left to right is how hard you press, bottom to top is how thick the stroke gets. Drag the points to shape it.\n\nMove the first point right to ignore very light touches, or up for a minimum thickness. Move the last point left to reach full thickness sooner.\n\nWhile you draw, a green dot shows your current pressure."
+                                            wrapMode: Text.WordWrap
+                                            font.pixelSize: 12
+                                            lineHeight: 1.15
+                                            color: subTextCol
+                                            Behavior on color { ColorAnimation { duration: animDuration } }
+                                        }
                                     }
                                 }
 
-                                // Min Pressure
+                                Rectangle {
+                                    height: 1
+                                    Layout.fillWidth: true
+                                    color: borderCol
+                                    opacity: 0.6
+                                    Behavior on color { ColorAnimation { duration: animDuration } }
+                                }
+
+                                // Pen button
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 20
-                                    
                                     Label {
-                                        text: "Minimum Pressure"
+                                        text: "Pen Button"
                                         color: textCol
                                         font.pixelSize: 14
                                         font.weight: Font.Medium
-                                        Layout.preferredWidth: 160
                                         Behavior on color { ColorAnimation { duration: animDuration } }
                                     }
-                                    
-                                    Slider {
-                                        id: minPressureSlider
-                                        Layout.fillWidth: true
-                                        from: 0
-                                        to: 100
-                                        value: backend.minPressure
-                                        onMoved: backend.setMinPressure(value)
-
-                                        ToolTip {
-                                            visible: parent.hovered || parent.pressed
-                                            text: "Sets a starting threshold. Prevents 'ghost' strokes from very light touches."
-                                            delay: 500
-                                            timeout: 3000
-                                        }
-                                        
-                                        background: Rectangle {
-                                            x: parent.leftPadding
-                                            y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                            implicitWidth: 200
-                                            implicitHeight: 6
-                                            width: parent.availableWidth
-                                            height: implicitHeight
-                                            radius: 3
-                                            color: isDark ? "#2a2a2a" : "#e5e5e5"
-                                            
-                                            Behavior on color { ColorAnimation { duration: animDuration } }
-
-                                            Rectangle {
-                                                width: parent.parent.visualPosition * parent.width
-                                                height: parent.height
-                                                color: accentCol
-                                                radius: 3
-                                                
-                                                Behavior on width { NumberAnimation { duration: 100 } }
-                                            }
-                                        }
-                                        
-                                        handle: Rectangle {
-                                            x: parent.leftPadding + parent.visualPosition * (parent.availableWidth - width)
-                                            y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                            width: 22
-                                            height: 22
-                                            radius: 11
-                                            color: "white"
-                                            border.color: accentCol
-                                            border.width: 2
-                                            
-                                            scale: parent.pressed ? 1.1 : 1.0
-                                            Behavior on scale { NumberAnimation { duration: 100 } }
-                                            
-                                            layer.enabled: true
-                                            layer.effect: DropShadow {
-                                                transparentBorder: true
-                                                horizontalOffset: 0
-                                                verticalOffset: 1
-                                                radius: 4.0
-                                                samples: 9
-                                                color: Qt.rgba(0, 0, 0, 0.2)
-                                            }
-                                        }
-                                    }
-                                    
-                                    Label {
-                                        text: Math.round(backend.minPressure) + "%"
-                                        color: subTextCol
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
-                                        Layout.preferredWidth: 50
-                                        horizontalAlignment: Text.AlignRight
-                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                    ChoiceRow {
+                                        theme: window
+                                        options: ["Eraser", "Right click", "Middle click", "Nothing"] // VirtualStylus::PenButton
+                                        currentIndex: backend.penButton
+                                        onChosen: backend.setPenButton(index)
                                     }
                                 }
-                                
+
                                 Rectangle {
                                     height: 1
                                     Layout.fillWidth: true

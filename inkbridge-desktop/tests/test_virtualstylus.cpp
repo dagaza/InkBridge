@@ -9,12 +9,14 @@
 static std::mutex g_lock;
 static std::map<std::pair<int, int>, int> g_state;
 static int g_touchReleases = 0;
+static int g_rightPresses = 0;
 
 int init_uinput_stylus(const char*, Error*) { return 3; }
 void send_uinput_event(int, int type, int code, int value, Error*) {
     std::lock_guard<std::mutex> lock(g_lock);
     int& current = g_state[{type, code}];
     if (type == EV_KEY && code == BTN_TOUCH && current == 1 && value == 0) ++g_touchReleases;
+    if (type == EV_KEY && code == BTN_STYLUS2 && current == 0 && value == 1) ++g_rightPresses;
     current = value;
 }
 static int key(int code) { std::lock_guard<std::mutex> l(g_lock); return g_state[{EV_KEY, code}]; }
@@ -37,7 +39,7 @@ class TestVirtualStylus : public QObject
 
 private slots:
     void init() {
-        { std::lock_guard<std::mutex> l(g_lock); g_state.clear(); g_touchReleases = 0; }
+        { std::lock_guard<std::mutex> l(g_lock); g_state.clear(); g_touchReleases = 0; g_rightPresses = 0; }
         m_display = new DisplayScreenTranslator;
         m_pressure = new PressureTranslator;
         m_stylus = new VirtualStylus(m_display, m_pressure);
@@ -70,6 +72,62 @@ private slots:
         QCOMPARE(key(BTN_TOOL_PEN), 1);
         for (int i = 0; i < 6; ++i) { QTest::qSleep(50); m_stylus->noteStreamAlive(); }
         QCOMPARE(key(BTN_TOOL_PEN), 0);
+    }
+
+    void penButton_data() {
+        QTest::addColumn<int>("function");
+        QTest::addColumn<int>("expectedKey");
+        using B = VirtualStylus::PenButton;
+        QTest::newRow("eraser")  << int(B::Eraser)      << BTN_TOOL_RUBBER;
+        QTest::newRow("right")   << int(B::RightClick)  << BTN_STYLUS2;
+        QTest::newRow("middle")  << int(B::MiddleClick) << BTN_STYLUS;
+        QTest::newRow("nothing") << int(B::Nothing)     << 0;
+    }
+    void penButton() {
+        QFETCH(int, function);
+        QFETCH(int, expectedKey);
+        m_stylus->setPenButton(VirtualStylus::PenButton(function));
+        for (int action : {ACTION_HOVER_MOVE, ACTION_MOVE}) {
+            send(action | 32);
+            for (int code : {BTN_TOOL_RUBBER, BTN_STYLUS, BTN_STYLUS2})
+                QCOMPARE(key(code), int(code == expectedKey));
+            QCOMPARE(key(BTN_TOOL_PEN), int(expectedKey != BTN_TOOL_RUBBER));
+            send(action);
+            for (int code : {BTN_TOOL_RUBBER, BTN_STYLUS, BTN_STYLUS2}) QCOMPARE(key(code), 0);
+            QCOMPARE(key(BTN_TOOL_PEN), 1);
+        }
+    }
+
+    void heldButtonIsOneClickAndEndsWithThePen() {
+        m_stylus->setPenButton(VirtualStylus::PenButton::RightClick);
+        send(ACTION_HOVER_MOVE | 32);
+        for (int i = 0; i < 5; ++i) { QTest::qSleep(100); m_stylus->noteStreamAlive(); }
+        send(ACTION_HOVER_MOVE | 32);
+        QCOMPARE(key(BTN_STYLUS2), 1);
+        QCOMPARE(g_rightPresses, 1);
+        send(10 | 32); // Hover exit with the button still held
+        QCOMPARE(key(BTN_STYLUS2), 0);
+        QCOMPARE(key(BTN_TOOL_PEN), 0);
+    }
+
+    void changingTheSettingReleasesTheOldButton() {
+        m_stylus->setPenButton(VirtualStylus::PenButton::RightClick);
+        send(ACTION_HOVER_MOVE | 32);
+        m_stylus->setPenButton(VirtualStylus::PenButton::MiddleClick);
+        send(ACTION_HOVER_MOVE | 32);
+        QCOMPARE(key(BTN_STYLUS2), 0);
+        QCOMPARE(key(BTN_STYLUS), 1);
+    }
+
+    void curveIsAppliedToStrokes() {
+        send(ACTION_DOWN); // Pressure 0.5
+        QVERIFY(qAbs(axis(ABS_PRESSURE) - 32767) < 5);
+        QCOMPARE(m_stylus->currentPressure(), 0.5f);
+        m_pressure->setCurve(PressureCurve::soft());
+        send(ACTION_MOVE);
+        QVERIFY(axis(ABS_PRESSURE) > 40000);
+        send(ACTION_UP);
+        QCOMPARE(m_stylus->currentPressure(), 0.0f);
     }
 
     void releasePenLiftsImmediately() {

@@ -20,8 +20,6 @@ Backend::Backend(QObject *parent)
     , m_status("Ready")     
     , m_connected(false)
     , m_wifiDirectRunning(false) 
-    , m_pressureSensitivity(50)
-    , m_minPressure(0)
     , m_swapAxis(false)
     , m_autoScanRunning(false) // Initialize flag
     , m_bluetoothRunning(false)
@@ -126,14 +124,18 @@ bool Backend::isConnected() const { return m_connected; }
 QStringList Backend::usbDevices() const { return m_usbDeviceNames; }
 bool Backend::isWifiDirectRunning() const { return m_wifiDirectRunning; }
 bool Backend::isBluetoothRunning() const { return m_bluetoothRunning; }
-int Backend::pressureSensitivity() const { return m_pressureSensitivity; }
-int Backend::minPressure() const { return m_minPressure; }
 bool Backend::swapAxis() const { return m_swapAxis; }
 
 // --- Logic ---
 void Backend::loadSettings() {
-    setPressureSensitivity(m_settings.value("pressureSensitivity", 50).toInt());
-    setMinPressure(m_settings.value("minPressure", 0).toInt());
+    if (m_settings.contains("pressureCurve")) {
+        setPressureCurve(PressureCurve::fromString(m_settings.value("pressureCurve").toString()));
+    } else {
+        // Older versions had two sliders instead of a curve
+        setPressureCurve(PressureCurve::fromSliders(m_settings.value("pressureSensitivity", 50).toInt(),
+                                                    m_settings.value("minPressure", 0).toInt()));
+    }
+    setPenButton(m_settings.value("penButton", 0).toInt());
     setSwapAxis(m_settings.value("swapAxis", false).toBool());
     setDarkMode(m_settings.value("darkMode", false).toBool());
     setKeepProportions(m_settings.value("keepProportions", false).toBool());
@@ -259,30 +261,50 @@ void Backend::connectDevice(int deviceIndex) {
 
 // --- Restored Features ---
 
-void Backend::setPressureSensitivity(int value) {
-    if (m_pressureSensitivity != value) {
-        m_pressureSensitivity = value;
-        m_settings.setValue("pressureSensitivity", value);
-
-        if (m_pressureTranslator) {
-            m_pressureTranslator->sensitivity = value;
-        }
-        
-        emit settingsChanged(); 
-    }
+void Backend::setPressureCurve(const PressureCurve &curve) {
+    m_pressureCurve = curve;
+    m_pressureTranslator->setCurve(curve);
+    m_settings.setValue("pressureCurve", curve.toString());
+    emit pressureCurveChanged();
 }
 
-void Backend::setMinPressure(int value) {
-    if (m_minPressure != value) {
-        m_minPressure = value;
-        m_settings.setValue("minPressure", value);
+void Backend::movePressurePoint(int index, double x, double y) {
+    PressureCurve curve = m_pressureCurve;
+    curve.movePoint(index, QPointF(x, y));
+    setPressureCurve(curve);
+}
 
-        if (m_pressureTranslator) {
-            m_pressureTranslator->minPressure = value;
-        }
-        
-        emit settingsChanged();
-    }
+QVariantList Backend::pressurePoints() const {
+    QVariantList list;
+    for (const QPointF &p : m_pressureCurve.points()) list << p;
+    return list;
+}
+
+QVariantList Backend::pressureCurveSamples() const {
+    QVariantList list;
+    for (int i = 0; i <= 200; ++i) list << m_pressureCurve.evaluate(i / 200.0);
+    return list;
+}
+
+static const PressureCurve PRESSURE_PRESETS[] = {
+    PressureCurve::soft(), PressureCurve(), PressureCurve::firm()
+};
+
+int Backend::pressurePreset() const {
+    const auto it = std::find(std::begin(PRESSURE_PRESETS), std::end(PRESSURE_PRESETS), m_pressureCurve);
+    return it == std::end(PRESSURE_PRESETS) ? -1 : int(it - std::begin(PRESSURE_PRESETS));
+}
+
+void Backend::setPressurePreset(int preset) {
+    if (preset >= 0 && preset < int(std::size(PRESSURE_PRESETS))) setPressureCurve(PRESSURE_PRESETS[preset]);
+}
+
+void Backend::setPenButton(int function) {
+    if (function < 0 || function > int(VirtualStylus::PenButton::Nothing)) function = 0;
+    m_penButton = function;
+    m_stylus->setPenButton(static_cast<VirtualStylus::PenButton>(function));
+    m_settings.setValue("penButton", function);
+    emit settingsChanged();
 }
 
 void Backend::setSwapAxis(bool swap) {
@@ -379,9 +401,9 @@ void Backend::toggleDebug(bool enable) {
 }
 
 void Backend::resetDefaults() {
-    // Go through the setters so the pressure translator is updated as well.
-    setPressureSensitivity(50);
-    setMinPressure(0);
+    // Go through the setters so the pen input is updated as well.
+    setPressureCurve(PressureCurve());
+    setPenButton(0);
     setSwapAxis(false);
     setKeepProportions(false);
     qDebug() << "Defaults Reset";

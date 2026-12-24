@@ -25,7 +25,7 @@ class TouchListener(
     private var activePointerId = NO_POINTER
 
     override fun onTouch(v: View, event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        if (standardAction(event) == MotionEvent.ACTION_DOWN) {
             v.parent?.requestDisallowInterceptTouchEvent(true)
             requestUnbuffered(v, event)
         }
@@ -47,13 +47,25 @@ class TouchListener(
     private fun requestUnbuffered(view: View, event: MotionEvent) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             view.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER)
-        } else if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        } else if (standardAction(event) == MotionEvent.ACTION_DOWN) {
             view.requestUnbufferedDispatch(event)
         }
     }
 
+    /**
+     * Samsung tablets use their own actions while the S Pen touches the screen
+     * with its button held. The button itself is in buttonState as usual.
+     */
+    private fun standardAction(event: MotionEvent) = when (event.actionMasked) {
+        211 -> MotionEvent.ACTION_DOWN
+        212 -> MotionEvent.ACTION_UP
+        213 -> MotionEvent.ACTION_MOVE
+        214 -> MotionEvent.ACTION_CANCEL
+        else -> event.actionMasked
+    }
+
     private fun processEvent(view: View, event: MotionEvent) {
-        when (event.actionMasked) {
+        when (standardAction(event)) {
             MotionEvent.ACTION_DOWN -> {
                 activePointerId = NO_POINTER
                 pointerDown(view, event, 0)
@@ -88,9 +100,20 @@ class TouchListener(
                 }
             }
 
-            // Button presses, scrolls etc. carry no position change. The desktop
-            // reads any unknown action as "pen left", so don't forward them; the
-            // button state travels with the next move.
+            // Report the new button state right away, as an ordinary move: the
+            // pen may be held still, and the desktop has no button events.
+            MotionEvent.ACTION_BUTTON_PRESS,
+            MotionEvent.ACTION_BUTTON_RELEASE -> {
+                val index = event.findPointerIndex(activePointerId)
+                if (index >= 0) {
+                    send(view, event, index, MotionEvent.ACTION_MOVE)
+                } else if (activePointerId == NO_POINTER && isPen(event.getToolType(0))) {
+                    send(view, event, 0, MotionEvent.ACTION_HOVER_MOVE)
+                }
+            }
+
+            // Scrolls etc.: the desktop reads any unknown action as "pen left",
+            // so don't forward them.
         }
     }
 

@@ -74,6 +74,11 @@ QString VirtualStylus::initializeStylus(){
 // Caller is responsible for updating m_activeTool and isPenActive.
 // ---------------------------------------------------------------------------
 void VirtualStylus::sendProximityOut(Error* err) {
+    if (m_clickKey != 0) {
+        send_uinput_event(fd, ET_KEY, m_clickKey, 0, err);
+        m_clickKey = 0;
+    }
+
     // Release touch and pressure before the proximity-out sync.
     send_uinput_event(fd, ET_KEY,      EC_KEY_TOUCH,         0, err);
     send_uinput_event(fd, ET_ABSOLUTE, EC_ABSOLUTE_PRESSURE, 0, err);
@@ -119,7 +124,8 @@ void VirtualStylus::watchdogLoop() {
 }
 
 bool VirtualStylus::watchdogExpired() const {
-    if (m_isTouching) return msSince(m_lastAliveTime) > STREAM_TIMEOUT_MS;
+    // Same for a held button: letting go early would turn one click into several.
+    if (m_isTouching || m_buttonPressed) return msSince(m_lastAliveTime) > STREAM_TIMEOUT_MS;
     return msSince(m_lastEventTime) > HOVER_TIMEOUT_MS;
 }
 
@@ -140,6 +146,8 @@ void VirtualStylus::liftPenLocked() {
     }
     isPenActive  = false;
     m_isTouching = false;
+    m_buttonPressed = false;
+    m_currentPressure = 0;
     m_activeTool = -1;
 }
 
@@ -172,7 +180,9 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
     bool isButtonPressed = (accessoryEventData->action & 32);
     int  baseAction      =  accessoryEventData->action & ~32;
 
-    int targetTool = (isButtonPressed || accessoryEventData->toolType == ERASER_TOOL_TYPE) ? 2 : 1;
+    // The eraser end of a pen always erases; the button only if set to.
+    bool buttonErases = isButtonPressed && m_penButton == PenButton::Eraser;
+    int targetTool = (buttonErases || accessoryEventData->toolType == ERASER_TOOL_TYPE) ? 2 : 1;
 
     bool isPositionEvent = (baseAction == ACTION_DOWN        ||
                             baseAction == ACTION_MOVE        ||
@@ -230,6 +240,8 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
 
         isPenActive  = true;
         m_isTouching = isTouching;
+        m_buttonPressed = isButtonPressed;
+        m_currentPressure = isTouching ? accessoryEventData->pressure : 0;
 
         // -------------------------------------------------------------------
         // 3. COORDINATE LOGIC
@@ -296,6 +308,17 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
         } else {
             send_uinput_event(fd, ET_KEY,      EC_KEY_TOUCH,         0, err);
             send_uinput_event(fd, ET_ABSOLUTE, EC_ABSOLUTE_PRESSURE, 0, err);
+        }
+
+        // Pen button as a mouse button, in the same report as the position so
+        // that the click lands where the pen is.
+        int clickKey = 0;
+        if (isButtonPressed && m_penButton == PenButton::RightClick)  clickKey = EC_KEY_STYLUS_RIGHT;
+        if (isButtonPressed && m_penButton == PenButton::MiddleClick) clickKey = EC_KEY_STYLUS_MIDDLE;
+        if (clickKey != m_clickKey) {
+            if (m_clickKey != 0) send_uinput_event(fd, ET_KEY, m_clickKey, 0, err);
+            if (clickKey != 0)   send_uinput_event(fd, ET_KEY, clickKey,   1, err);
+            m_clickKey = clickKey;
         }
 
         int tiltX = accessoryEventData->tiltX;
@@ -370,6 +393,11 @@ void VirtualStylus::setInputResolution(int width, int height) {
 void VirtualStylus::setSwapAxis(bool swap) {
     std::lock_guard<std::mutex> lock(m_mutex);
     this->swapAxis = swap;
+}
+
+void VirtualStylus::setPenButton(PenButton function) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_penButton = function;
 }
 
 void VirtualStylus::setKeepProportions(bool keep) {

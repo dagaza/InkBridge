@@ -20,6 +20,10 @@ class VirtualStylus : public QObject
 {
     Q_OBJECT
 public:
+    // What the button on the side of the pen does. The values are stored in
+    // the settings file and used as list positions by the UI.
+    enum class PenButton { Eraser = 0, RightClick = 1, MiddleClick = 2, Nothing = 3 };
+
     // Constructor
     explicit VirtualStylus(DisplayScreenTranslator * accessoryScreen,
                            PressureTranslator *pressureTranslator,
@@ -44,6 +48,10 @@ public:
     void setTotalDesktopGeometry(QRect geometry);
     void setInputResolution(int width, int height);
     void setSwapAxis(bool swap);
+    void setPenButton(PenButton function);
+
+    // Pressure before the curve is applied, 0 when not touching.
+    float currentPressure() const { return m_currentPressure; }
 
     // Use only the part of the tablet that has the same shape as the screen, so
     // that circles stay circles. The whole screen remains reachable.
@@ -73,6 +81,10 @@ private:
     std::atomic<int64_t>  m_lastAliveTime; // Last pen event or heartbeat
 
     bool isPenActive = false; // Protected by m_mutex
+    PenButton m_penButton = PenButton::Eraser; // Protected by m_mutex
+    bool m_buttonPressed = false; // Pen button, whatever it does; protected by m_mutex
+    int  m_clickKey = 0;          // Key held down for a click, or 0; protected by m_mutex
+    std::atomic<float> m_currentPressure{0};
     bool m_isTouching = false; // Nib is on the surface; protected by m_mutex
     int  m_activeTool = -1;   // -1 = None, 1 = Pen, 2 = Eraser; protected by m_mutex
 

@@ -34,8 +34,10 @@ class Backend : public QObject
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
     Q_PROPERTY(QStringList usbDevices READ usbDevices NOTIFY usbDevicesChanged)
     Q_PROPERTY(bool isWifiDirectRunning READ isWifiDirectRunning NOTIFY wifiDirectStatusChanged)
-    Q_PROPERTY(int pressureSensitivity READ pressureSensitivity NOTIFY settingsChanged)
-    Q_PROPERTY(int minPressure READ minPressure NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantList pressurePoints READ pressurePoints NOTIFY pressureCurveChanged)
+    Q_PROPERTY(QVariantList pressureCurveSamples READ pressureCurveSamples NOTIFY pressureCurveChanged)
+    Q_PROPERTY(int pressurePreset READ pressurePreset WRITE setPressurePreset NOTIFY pressureCurveChanged)
+    Q_PROPERTY(int penButton READ penButton WRITE setPenButton NOTIFY settingsChanged)
     Q_PROPERTY(bool swapAxis READ swapAxis NOTIFY settingsChanged)
     Q_PROPERTY(bool isBluetoothRunning READ isBluetoothRunning NOTIFY bluetoothStatusChanged)
     Q_PROPERTY(bool keepProportions READ keepProportions WRITE setKeepProportions NOTIFY settingsChanged)
@@ -56,8 +58,12 @@ public:
     bool isConnected() const;
     QStringList usbDevices() const;
     bool isWifiDirectRunning() const;
-    int pressureSensitivity() const;
-    int minPressure() const;
+    QVariantList pressurePoints() const;       // QPointF each
+    QVariantList pressureCurveSamples() const; // Output for evenly spaced inputs
+    int pressurePreset() const;                // 0 soft, 1 linear, 2 firm, -1 custom
+    int penButton() const { return m_penButton; } // VirtualStylus::PenButton
+    Q_INVOKABLE double applyPressureCurve(double input) const { return m_pressureCurve.evaluate(input); }
+    Q_INVOKABLE double currentPressure() const { return m_stylus->currentPressure(); }
     bool swapAxis() const;
     int selectedScreen() const { return m_selectedScreen; }
     bool darkMode() const { return m_darkMode; }
@@ -82,8 +88,9 @@ public slots:
     void selectScreen(int index);
     void connectDevice(int deviceIndex);
     void setupInputDevice();
-    void setPressureSensitivity(int value);
-    void setMinPressure(int value);
+    void movePressurePoint(int index, double x, double y);
+    void setPressurePreset(int preset);
+    void setPenButton(int function);
     void setSwapAxis(bool swap);
     void setDarkMode(bool dark);
     void setKeepProportions(bool keep);
@@ -100,6 +107,7 @@ signals:
     void usbDevicesChanged();
     void wifiDirectStatusChanged();
     void settingsChanged();
+    void pressureCurveChanged();
     void bluetoothStatusChanged();
     void selectedScreenChanged();
     void inputErrorChanged();
@@ -128,8 +136,9 @@ private:
     bool m_bluetoothRunning;
     bool trySwitchToAccessoryMode(libusb_device *dev, libusb_device_handle *handle);
     
-    int m_pressureSensitivity;
-    int m_minPressure;
+    PressureCurve m_pressureCurve;
+    void setPressureCurve(const PressureCurve &curve);
+    int m_penButton = 0;
     bool m_swapAxis;
     bool m_darkMode = false;
     bool m_keepProportions = false;

@@ -25,14 +25,14 @@ Engineered for near-zero latency and professional-grade control, InkBridge offer
 * **Universal Input:** Supports S-Pen (Pressure/Tilt), capacitive styluses, and multi-touch finger input.
 * **USB Wired Connection:** Uses the **Android Open Accessory (AOA)** protocol for near-zero latency input.
 * **Professional-Grade Input Support:**
-    * **Logarithmic Pressure Curve:** Custom-tuned math for natural, responsive strokes (4096 levels).
+    * **Editable Pressure Curve:** Drag the curve to match your hand, or start from a preset (4096 levels).
     * **True 3D Tilt:** Projects Android sensor data to standard Linux EV_ABS tilt axes (-90° to +90°).
     * **Reliable Eraser:** "Clean Handover" protocol ensures 100% reliable tool switching between Pen and Eraser during hover or active strokes.
     * **Finger/Stylus-only Input Options:** Choose between finger or stylus-only input to ensure touching the screen with your hand won't cause unwanted inputs.
 * **Linux Native Virtual Driver:** Creates a system-level `uinput` device ("pen-emu") compatible with X11 and Wayland (libinput). Use your stylus as a mouse.
 * **Modern Desktop UI (Qt/QML):**
     * **Multi-Monitor Mapping:** Select exactly which screen the tablet maps to.
-    * **Customizable Physics:** Adjust Pressure Sensitivity and Minimum Threshold (Deadzone).
+    * **Customizable Physics:** Shape the pressure curve and choose what the pen button does.
     * **Rotation Correction:** Swap X/Y axes for landscape/portrait mismatches.
     * **Theming:** Built-in Dark and Light modes for both the desktop and Android apps.
 * **Zero Bloat:** Minimalistic UI and software implementation
@@ -126,8 +126,8 @@ sudo udevadm trigger
 
 
 ### Advanced Controls
-* **Pressure Sensitivity:** Adjusts the logarithmic curve. Higher values make it easier to reach 100% pressure.
-* **Minimum Pressure:** Sets a deadzone floor to ignore accidental light touches (ghosting).
+* **Pressure Curve:** Choose *Soft*, *Linear* or *Firm*, or drag the points. The first point sets how light a touch still registers, the last one how hard you have to press for full thickness. A green dot shows your current pressure while you draw.
+* **Pen Button:** Makes the button on the side of the pen an eraser (default), a right click, a middle click, or nothing. The eraser end of a pen, if it has one, always erases.
 * **Keep Proportions:** Makes circles stay circles when the tablet and the screen have different shapes. The whole screen stays reachable; a strip along two edges of the tablet goes unused instead. Off by default.
 * **Reset Connection:** If the device gets stuck or the USB handle is busy, click the "Reset Connection" button in the sidebar to force a USB bus reset and driver re-attachment.
 

@@ -4,5 +4,8 @@
         <file>assets/inkbridge.png</file>
         <file>assets/inkbridge_wordmark.svg</file>
         <file>OnboardingTutorial.qml</file>
-        <file>Main.qml</file>  </qresource>
+        <file>ChoiceRow.qml</file>
+        <file>PressureCurveEditor.qml</file>
+        <file>Main.qml</file>
+    </qresource>
 </RCC>

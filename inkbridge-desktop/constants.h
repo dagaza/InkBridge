@@ -14,6 +14,10 @@ const int EC_SYNC_REPORT = 0;
 const int EC_KEY_TOOL_PEN = 0x140;
 const int EC_KEY_TOOL_RUBBER = 0x141;
 const int EC_KEY_TOUCH = 0x14a;
+// Despite their numbering, desktops treat the first pen button as a middle
+// click and the second as a right click (libinput on X11, GTK and Qt agree).
+const int EC_KEY_STYLUS_MIDDLE = 0x14b; // BTN_STYLUS
+const int EC_KEY_STYLUS_RIGHT = 0x14c;  // BTN_STYLUS2
 
 const int EC_ABSOLUTE_X = 0x00;
 const int EC_ABSOLUTE_Y = 0x01;
