@@ -17,7 +17,7 @@ object UsbStreamService {
     private var workerThread: Thread? = null
     
     // Using the zero-allocation circular buffer
-    private val ringBuffer = PacketRingBuffer(16)
+    private val ringBuffer = PacketRingBuffer(PacketRingBuffer.DEFAULT_CAPACITY)
 
     @Volatile private var isStreamOpen = false
     private var currentListener: TouchListener? = null
@@ -92,8 +92,9 @@ object UsbStreamService {
 
         while (isStreamOpen) {
             try {
-                // Waits up to 500ms for data, drains it instantly if available
-                val hasData = ringBuffer.waitForDataAndDrain(stream, 500)
+                // Waits up to 100ms for data, drains it instantly if available.
+                // The heartbeat tells the desktop that a motionless pen is still there.
+                val hasData = ringBuffer.waitForDataAndDrain(stream, 100)
                 
                 if (!hasData) {
                     stream.write(heartbeat)

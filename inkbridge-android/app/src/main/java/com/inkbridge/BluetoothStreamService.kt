@@ -25,7 +25,7 @@ object BluetoothStreamService {
     private var workerThread: Thread? = null
     
     // Using the zero-allocation circular buffer
-    private val ringBuffer = PacketRingBuffer(16)
+    private val ringBuffer = PacketRingBuffer(PacketRingBuffer.DEFAULT_CAPACITY)
     
     @Volatile private var isStreamOpen = false
     private var currentListener: TouchListener? = null

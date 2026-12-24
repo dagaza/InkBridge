@@ -1,14 +1,18 @@
 package com.inkbridge
 
+import android.os.Build
+import android.util.Log
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
-import android.util.Log
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.cos
-import kotlin.math.sin
 
+/**
+ * Streams one pointer to the desktop. With several pointers on the screen the
+ * pen always wins: a resting palm neither blocks it nor lifts it.
+ */
 class TouchListener(
     private val outputStream: OutputStream,
     private val stylusOnly: Boolean = false
@@ -17,41 +21,116 @@ class TouchListener(
     private val buffer = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
     private val TAG = "InkBridgeTouch"
 
+    /** Id of the pointer currently drawing, or [NO_POINTER]. */
+    private var activePointerId = NO_POINTER
+
     override fun onTouch(v: View, event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             v.parent?.requestDisallowInterceptTouchEvent(true)
+            requestUnbuffered(v, event)
         }
-        return processEvent(v, event)
+        processEvent(v, event)
+        return true
     }
 
     override fun onGenericMotion(v: View, event: MotionEvent): Boolean {
         v.parent?.requestDisallowInterceptTouchEvent(true)
-        return processEvent(v, event)
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) requestUnbuffered(v, event)
+        processEvent(v, event)
+        return true
     }
 
-    private fun processEvent(view: View, event: MotionEvent): Boolean {
-        val toolType = event.getToolType(0)
-
-        if (stylusOnly && toolType == MotionEvent.TOOL_TYPE_FINGER) {
-            return true 
+    /**
+     * Android normally holds motion events back until the next display frame.
+     * Nothing is drawn here, so ask for them as soon as they arrive.
+     */
+    private fun requestUnbuffered(view: View, event: MotionEvent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            view.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_POINTER)
+        } else if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            view.requestUnbufferedDispatch(event)
         }
+    }
 
-        val action = event.actionMasked
+    private fun processEvent(view: View, event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                activePointerId = NO_POINTER
+                pointerDown(view, event, 0)
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> pointerDown(view, event, event.actionIndex)
+
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(activePointerId)
+                if (index >= 0) send(view, event, index, MotionEvent.ACTION_MOVE)
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val index = event.actionIndex
+                if (event.getPointerId(index) == activePointerId) {
+                    send(view, event, index, MotionEvent.ACTION_UP)
+                    activePointerId = NO_POINTER
+                }
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                if (activePointerId != NO_POINTER) send(view, event, 0, MotionEvent.ACTION_CANCEL)
+                activePointerId = NO_POINTER
+            }
+
+            MotionEvent.ACTION_HOVER_ENTER,
+            MotionEvent.ACTION_HOVER_MOVE,
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                if (activePointerId == NO_POINTER && isAllowed(event.getToolType(0))) {
+                    send(view, event, 0, event.actionMasked)
+                }
+            }
+
+            // Button presses, scrolls etc. carry no position change. The desktop
+            // reads any unknown action as "pen left", so don't forward them; the
+            // button state travels with the next move.
+        }
+    }
+
+    private fun pointerDown(view: View, event: MotionEvent, index: Int) {
+        val toolType = event.getToolType(index)
+        if (!isAllowed(toolType)) return
+
+        if (activePointerId != NO_POINTER) {
+            // Something is already drawing. Only a pen may take over from a finger.
+            val activeIndex = event.findPointerIndex(activePointerId)
+            val activeIsPen = activeIndex >= 0 && isPen(event.getToolType(activeIndex))
+            if (activeIsPen || !isPen(toolType)) return
+            send(view, event, index, MotionEvent.ACTION_CANCEL)
+        }
+        activePointerId = event.getPointerId(index)
+        send(view, event, index, MotionEvent.ACTION_DOWN)
+    }
+
+    private fun isPen(toolType: Int) =
+        toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
+
+    private fun isAllowed(toolType: Int) =
+        toolType != TOOL_TYPE_PALM && !(stylusOnly && toolType == MotionEvent.TOOL_TYPE_FINGER)
+
+    /** Sends the samples of one pointer, including batched history for moves. */
+    private fun send(view: View, event: MotionEvent, index: Int, action: Int) {
+        val toolType = event.getToolType(index)
         val w = view.width.toFloat()
         val h = view.height.toFloat()
         val isButtonPressed = (event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
         val actionWithButton = if (isButtonPressed) action or 32 else action
 
-        val historySize = event.historySize
-        for (i in 0 until historySize) {
+        for (i in 0 until event.historySize) {
             sendSample(
                 toolType = toolType,
                 actionWithButton = actionWithButton,
-                x = event.getHistoricalX(i),
-                y = event.getHistoricalY(i),
-                pressure = event.getHistoricalPressure(i),
-                tiltRad = event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i),
-                orientationRad = event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i),
+                x = event.getHistoricalX(index, i),
+                y = event.getHistoricalY(index, i),
+                pressure = event.getHistoricalPressure(index, i),
+                tiltRad = event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, index, i),
+                orientationRad = event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, index, i),
                 w = w,
                 h = h
             )
@@ -60,16 +139,14 @@ class TouchListener(
         sendSample(
             toolType = toolType,
             actionWithButton = actionWithButton,
-            x = event.x,
-            y = event.y,
-            pressure = event.pressure,
-            tiltRad = event.getAxisValue(MotionEvent.AXIS_TILT),
-            orientationRad = event.getAxisValue(MotionEvent.AXIS_ORIENTATION),
+            x = event.getX(index),
+            y = event.getY(index),
+            pressure = event.getPressure(index),
+            tiltRad = event.getAxisValue(MotionEvent.AXIS_TILT, index),
+            orientationRad = event.getAxisValue(MotionEvent.AXIS_ORIENTATION, index),
             w = w,
             h = h
         )
-
-        return true
     }
 
     private fun sendSample(
@@ -87,10 +164,8 @@ class TouchListener(
         val finalY = ((y / h) * 32767).toInt().coerceIn(0, 32767)
         val pressureInt = (pressure * 4096).toInt().coerceIn(0, 4096)
 
-        // Native Kotlin Float math (No Double casting overhead)
-        val sinTilt = sin(tiltRad)
-        val tiltXDeg = (sinTilt * sin(orientationRad) * 90f).toInt()
-        val tiltYDeg = (sinTilt * cos(orientationRad) * 90f).toInt()
+        val tiltXDeg = StylusTilt.xDegrees(tiltRad, orientationRad)
+        val tiltYDeg = StylusTilt.yDegrees(tiltRad, orientationRad)
 
         synchronized(buffer) {
             buffer.clear()
@@ -109,5 +184,10 @@ class TouchListener(
                 Log.e(TAG, "Write failed", e)
             }
         }
+    }
+
+    private companion object {
+        const val NO_POINTER = -1
+        const val TOOL_TYPE_PALM = 5 // Hidden MotionEvent.TOOL_TYPE_PALM
     }
 }
