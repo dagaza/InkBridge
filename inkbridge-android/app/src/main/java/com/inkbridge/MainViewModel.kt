@@ -29,7 +29,8 @@ data class MainUiState(
     val nearbyBtDevices: List<BluetoothDevice> = emptyList(),
     val isBtScanning: Boolean = false,
     
-    // WiFi Direct State
+    // WiFi State (WiFi Direct and home WiFi)
+    val homeWifiAddress: String? = null, // Null: the dialog is about WiFi Direct
     val showWifiDirectDialog: Boolean = false,
     val wifiDirectSsid: String = "",
     val wifiDirectPassphrase: String = ""
@@ -51,6 +52,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             UsbStreamService.closeStream()
             // The cable may be plugged in while still waiting for a Wi-Fi connection.
             WifiDirectService.closeStream()
+            HomeWifiService.close()
             _uiState.update { it.copy(showWifiDirectDialog = false) }
             val success = UsbStreamService.connect(usbManager, accessory, context)
             withContext(Dispatchers.Main) {
@@ -97,6 +99,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(statusMessage = "Connecting via Bluetooth...") }
         viewModelScope.launch(Dispatchers.IO) {
             BluetoothStreamService.closeStream()
+            HomeWifiService.close() // May still be waiting for the tablet's Wi-Fi
             val success = BluetoothStreamService.connect(device, context)
             withContext(Dispatchers.Main) {
                 if (success) {
@@ -112,6 +115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setWifiDirectCredentials(ssid: String, passphrase: String) {
         _uiState.update { 
             it.copy(
+                homeWifiAddress = null,
                 wifiDirectSsid = ssid, 
                 wifiDirectPassphrase = passphrase, 
                 showWifiDirectDialog = true 
@@ -119,23 +123,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun closeWifiDirectDialog() {
-        _uiState.update { it.copy(showWifiDirectDialog = false) }
-        WifiDirectService.closeStream()
+    fun setHomeWifiDetails(address: String, password: String) {
+        _uiState.update {
+            it.copy(homeWifiAddress = address, wifiDirectPassphrase = password, showWifiDirectDialog = true)
+        }
     }
 
-    fun confirmWifiDirectConnected() {
+    fun homeWifiMissing() {
+        _uiState.update {
+            it.copy(
+                isConnected = false,
+                showWifiDirectDialog = false,
+                statusMessage = "This tablet isn't connected to WiFi. Join the same network as your PC."
+            )
+        }
+    }
+
+    fun closeWifiDirectDialog() {
+        _uiState.update { it.copy(showWifiDirectDialog = false, statusMessage = "Ready to Connect") }
+        WifiDirectService.closeStream()
+        HomeWifiService.close()
+    }
+
+    fun confirmWifiConnected(statusMessage: String) {
         _uiState.update { 
             it.copy(
                 isConnected = true, 
                 showWifiDirectDialog = false, 
-                statusMessage = "Connected via WiFi Direct"
+                statusMessage = statusMessage
             ) 
         }
     }
 
     /** The PC went away. Keep waiting on the same network; it reconnects by itself. */
-    fun wifiDirectLost() {
+    fun wifiLost() {
         _uiState.update {
             it.copy(
                 isConnected = false,
@@ -150,6 +171,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             UsbStreamService.closeStream()
             WifiDirectService.closeStream()
+            HomeWifiService.close()
             BluetoothStreamService.closeStream()
             withContext(Dispatchers.Main) {
                 _uiState.update { 

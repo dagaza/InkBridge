@@ -38,8 +38,8 @@ set(PROJECT_SOURCES
     backend.h
     
     # NEW: Networking (Phase 6)
-    wifidirectclient.cpp
-    wifidirectclient.h
+    wificlient.cpp
+    wificlient.h
     bluetoothserver.cpp
     bluetoothserver.h
     protocol.h

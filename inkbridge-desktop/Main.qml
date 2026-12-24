@@ -310,11 +310,11 @@ ApplicationWindow {
                     visible: true
                     Layout.fillWidth: true
                     Layout.preferredHeight: 48
-                    text: backend.isWifiDirectRunning ? "Disconnect WiFi Direct" : "Connect via WiFi Direct"
+                    text: backend.isWifiRunning ? "Disconnect WiFi" : "Connect via WiFi"
 
                     property color wdCol: "#00c853"
-                    property color baseColor: backend.isWifiDirectRunning ? errorCol : wdCol
-                    property color hoverColor: backend.isWifiDirectRunning ? Qt.darker(errorCol, 1.1) : Qt.darker(wdCol, 1.1)
+                    property color baseColor: backend.isWifiRunning ? errorCol : wdCol
+                    property color hoverColor: backend.isWifiRunning ? Qt.darker(errorCol, 1.1) : Qt.darker(wdCol, 1.1)
 
                     contentItem: Text {
                         text: parent.text
@@ -345,12 +345,12 @@ ApplicationWindow {
                     scale: down ? 0.97 : 1.0
                     Behavior on scale { NumberAnimation { duration: 100 } }
 
-                    onClicked: backend.toggleWifiDirect()
+                    onClicked: backend.toggleWifi()
                 }
 
                 // Asked for once, then remembered
                 RowLayout {
-                    visible: backend.isWifiDirectRunning && !backend.isConnected
+                    visible: backend.isWifiRunning && !backend.isConnected
                     Layout.fillWidth: true
                     spacing: 8
 
@@ -380,6 +380,54 @@ ApplicationWindow {
                         Layout.preferredWidth: 48
                         Layout.preferredHeight: 38
                         onClicked: backend.setWifiPassword(wifiPasswordField.text)
+                        contentItem: Text {
+                            text: parent.text
+                            font.pixelSize: 13
+                            color: textCol
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            radius: 8
+                            color: parent.down ? btnDownCol : (parent.hovered ? btnHoverCol : "transparent")
+                            border.width: 1
+                            border.color: borderCol
+                        }
+                    }
+                }
+
+                // Only where the tablet can't be found by itself
+                RowLayout {
+                    visible: backend.isWifiRunning && !backend.isConnected && backend.wifiAddressNeeded
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    TextField {
+                        id: wifiAddressField
+                        Layout.fillWidth: true
+                        text: backend.wifiAddress
+                        placeholderText: "Address on tablet"
+                        inputMethodHints: Qt.ImhPreferNumbers
+                        selectByMouse: true
+                        font.pixelSize: 13
+                        color: textCol
+                        placeholderTextColor: subTextCol
+                        onAccepted: backend.setWifiAddress(text)
+                        background: Rectangle {
+                            implicitHeight: 38
+                            radius: 8
+                            color: isDark ? "#252525" : "#f5f5f5"
+                            border.width: 1
+                            border.color: wifiAddressField.activeFocus ? accentCol : borderCol
+                        }
+                    }
+                    Button {
+                        text: "OK"
+                        enabled: wifiAddressField.text.trim() !== ""
+                        opacity: enabled ? 1 : 0.5
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 38
+                        onClicked: backend.setWifiAddress(wifiAddressField.text)
                         contentItem: Text {
                             text: parent.text
                             font.pixelSize: 13

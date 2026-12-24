@@ -41,6 +41,7 @@ fun DrawingPadScreen(onDisconnect: () -> Unit) {
                 // Attach the active listeners from whichever service is currently connected
                 UsbStreamService.updateView(this)
                 WifiDirectService.updateView(this)
+                HomeWifiService.updateView(this)
                 BluetoothStreamService.updateView(this)
             }
         },

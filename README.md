@@ -11,6 +11,7 @@ Because it acts as a native hardware input device, it works flawlessly with **an
 ### 🌐 Wired & Wireless Freedom
 Engineered for near-zero latency and professional-grade control, InkBridge offers three dedicated connection protocols to fit your workflow:
 * **USB (AOA):** The gold standard. Bypasses standard network layers for rock-solid, absolute zero-latency wired performance.
+* **Home Wi-Fi:** Draw over the network your devices are already on, and keep your internet connection.
 * **Wi-Fi Direct:** High-speed, tether-free creativity. Creates a secure, peer-to-peer tunnel that automatically bypasses complex Linux firewall and router configurations.
 * **Bluetooth:** A convenient, completely wireless backup option for quick sketching and casual navigation on the go.
 
@@ -44,8 +45,12 @@ InkBridge is a complete modernization of the Linux-Android drawing pipeline:
 1.  **Android App (Sender):** Written in **Kotlin**. Captures raw `MotionEvent` data, converts Tilt/Orientation radians to degrees, and streams packed binary structs via USB.
 2.  **Linux Desktop Client (Receiver):** Written in **C++20** with **Qt/QML**. Claims the USB device, decodes the stream, and injects events into the Linux kernel via `uinput`.
 
-### Why Wi-Fi Direct instead of standard Wi-Fi?
-Connecting Android to Linux over a standard home network is notoriously unreliable. Different Linux distributions (Ubuntu vs. Fedora vs. Arch) handle firewalls (ufw, firewalld, iptables) and hotspot configurations differently. To prevent users from having to debug their local router and firewall settings, InkBridge uses Wi-Fi Direct. Android creates the network and acts as the TCP Server, while the Linux client connects *outbound*, naturally bypassing strict Linux inbound firewalls. Every tablet generates its own random password, and both sides must prove they know it before any pen input is accepted.
+### Home Wi-Fi or Wi-Fi Direct?
+**Home Wi-Fi** is the easiest: both devices stay on the network they already use. Strokes pass through your router, so they can stutter when it is busy or far away. **Wi-Fi Direct** connects the two devices without a router, which is faster and works anywhere, but your PC leaves its current Wi-Fi network meanwhile.
+
+In both modes the tablet listens and the PC connects *outbound*, so no port has to be opened in the PC's firewall. Every tablet generates its own random password, and both sides must prove they know it before any pen input is accepted.
+
+Wi-Fi Direct is encrypted. On home Wi-Fi the pen data itself is not, so somebody already on the same network could read or tamper with it. Use it only on networks you trust, not on public Wi-Fi.
 
 ## 🚀 Installation & Build
 
@@ -112,9 +117,15 @@ sudo udevadm trigger
 * Start drawing
 * *Tablet not detected?* Pick it under "Tablet not detected over USB?" at the bottom of the desktop app. This is needed for some brands, such as Lenovo and ASUS.
 
-### Via Wi-Fi Direct (Recommended Wireless):
+### Via Home Wi-Fi (Easiest Wireless):
+* Make sure the tablet and the PC are on the same network
+* Tap *Connect via Home WiFi* on the Android app. It shows a password and an address
+* Press *Connect via WiFi* on the desktop app and enter that password. It is remembered for next time
+* *Tablet not found?* The desktop app then asks for the address. Some routers, guest networks and firewalls block the automatic search; guest networks often block the connection altogether, in which case use Wi-Fi Direct.
+
+### Via Wi-Fi Direct (Fastest Wireless):
 * Tap *Connect via WiFi Direct* on the Android app. It shows a network name and a password
-* Press *Connect via WiFi Direct* on the desktop app and enter that password
+* Press *Connect via WiFi* on the desktop app and enter that password
 * In your PC's Wi-Fi settings, join the network (`DIRECT-IB-InkBridge-…`) with the same password
 * Drawing starts by itself, and reconnects by itself if the signal drops. The password is remembered, so next time you only need to join the network (on Android 9 and older it changes every time)
 * *Update both apps together: versions up to 1.0.0 cannot connect to newer ones over Wi-Fi.*

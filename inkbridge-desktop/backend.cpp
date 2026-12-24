@@ -19,7 +19,7 @@ Backend::Backend(QObject *parent)
     : QObject(parent)
     , m_status("Ready")     
     , m_connected(false)
-    , m_wifiDirectRunning(false) 
+    , m_wifiRunning(false) 
     , m_swapAxis(false)
     , m_autoScanRunning(false) // Initialize flag
     , m_bluetoothRunning(false)
@@ -30,7 +30,7 @@ Backend::Backend(QObject *parent)
 
     // VirtualStylus locks internally, so each transport can call it directly
     // from its own thread.
-    m_wifiClient = new WifiDirectClient();
+    m_wifiClient = new WifiClient();
     for (PacketDecoder *decoder : {&m_wifiClient->decoder, &m_bluetoothDecoder}) {
         decoder->onEvent     = [this](AccessoryEventData &e) { m_stylus->handleAccessoryEventData(&e); };
         decoder->onHeartbeat = [this] { m_stylus->noteStreamAlive(); };
@@ -39,18 +39,24 @@ Backend::Backend(QObject *parent)
     m_wifiClient->onStreamEnded = [this] { m_stylus->releasePen(); };
 
     // The checks below ignore signals still queued when the user disconnects.
-    connect(m_wifiClient, &WifiDirectClient::connected, this, [this] {
-        if (m_wifiDirectRunning) updateStatus("Connected via WiFi Direct", true);
+    connect(m_wifiClient, &WifiClient::connected, this, [this](const QString &tablet) {
+        if (!m_wifiRunning) return;
+        const bool direct = WifiClient::isDirectAddress(QHostAddress(tablet));
+        rememberWifiAddress(direct ? m_wifiAddress : tablet, false);
+        updateStatus(direct ? "Connected via WiFi Direct" : "Connected via Home WiFi", true);
     });
-    connect(m_wifiClient, &WifiDirectClient::disconnected, this, [this] {
-        if (m_wifiDirectRunning) updateStatus("WiFi Direct: Connection lost. Reconnecting...", false);
+    connect(m_wifiClient, &WifiClient::notFound, this, [this] {
+        if (m_wifiRunning) rememberWifiAddress(m_wifiAddress, true);
     });
-    connect(m_wifiClient, &WifiDirectClient::statusChanged, this, [this](const QString &msg) {
-        if (m_wifiDirectRunning) updateStatus(msg, false);
+    connect(m_wifiClient, &WifiClient::disconnected, this, [this] {
+        if (m_wifiRunning) updateStatus("WiFi: Connection lost. Reconnecting...", false);
     });
-    connect(m_wifiClient, &WifiDirectClient::passwordRejected, this, [this] {
-        if (m_wifiDirectRunning)
-            updateStatus("WiFi Direct: The tablet did not accept this password. Enter the one it shows.", false);
+    connect(m_wifiClient, &WifiClient::statusChanged, this, [this](const QString &msg) {
+        if (m_wifiRunning) updateStatus(msg, false);
+    });
+    connect(m_wifiClient, &WifiClient::passwordRejected, this, [this] {
+        if (m_wifiRunning)
+            updateStatus("WiFi: The tablet did not accept this password. Enter the one it shows.", false);
     });
     connect(&m_wifiThread, &QThread::finished, m_wifiClient, &QObject::deleteLater);
     m_wifiClient->moveToThread(&m_wifiThread);
@@ -122,7 +128,7 @@ QVariantList Backend::screenGeometries() const { return m_screenGeometriesVarian
 QString Backend::connectionStatus() const { return m_status; }
 bool Backend::isConnected() const { return m_connected; }
 QStringList Backend::usbDevices() const { return m_usbDeviceNames; }
-bool Backend::isWifiDirectRunning() const { return m_wifiDirectRunning; }
+bool Backend::isWifiRunning() const { return m_wifiRunning; }
 bool Backend::isBluetoothRunning() const { return m_bluetoothRunning; }
 bool Backend::swapAxis() const { return m_swapAxis; }
 
@@ -141,6 +147,7 @@ void Backend::loadSettings() {
     setKeepProportions(m_settings.value("keepProportions", false).toBool());
     m_preferredScreen = m_settings.value("screen").toString();
     m_wifiPassword = m_settings.value("wifiPassword").toString();
+    m_wifiAddress = m_settings.value("wifiAddress").toString();
 }
 
 void Backend::setupInputDevice() {
@@ -343,25 +350,43 @@ void Backend::setDarkMode(bool dark) {
     emit settingsChanged();
 }
 
-void Backend::toggleWifiDirect() {
-    m_wifiDirectRunning = !m_wifiDirectRunning;
+void Backend::toggleWifi() {
+    m_wifiRunning = !m_wifiRunning;
 
-    if (m_wifiDirectRunning) {
+    if (m_wifiRunning) {
         startWifiClient();
     } else {
         m_wifiClient->stop();
-        updateStatus("WiFi Direct Stopped", false);
+        rememberWifiAddress(m_wifiAddress, false);
+        updateStatus("WiFi Stopped", false);
     }
 
-    emit wifiDirectStatusChanged();
+    emit wifiStatusChanged();
 }
 
 void Backend::startWifiClient() {
     if (m_wifiPassword.isEmpty()) {
-        updateStatus("WiFi Direct: Tap 'Connect via WiFi Direct' on the tablet, then enter the password it shows.", false);
+        updateStatus("WiFi: Tap one of the WiFi buttons on the tablet, then enter the password it shows.", false);
     } else {
-        m_wifiClient->start(m_wifiPassword);
+        m_wifiClient->start(m_wifiPassword, QHostAddress(m_wifiAddress));
     }
+}
+
+void Backend::rememberWifiAddress(const QString &address, bool needed) {
+    m_wifiAddress = address;
+    m_wifiAddressNeeded = needed;
+    m_settings.setValue("wifiAddress", address);
+    emit wifiAddressChanged();
+}
+
+void Backend::setWifiAddress(const QString &text) {
+    const QHostAddress address(text.trimmed());
+    if (address.protocol() != QAbstractSocket::IPv4Protocol) {
+        updateStatus("WiFi: That is not an address. It looks like 192.168.0.20.", false);
+        return;
+    }
+    rememberWifiAddress(address.toString(), true);
+    if (m_wifiRunning) startWifiClient();
 }
 
 void Backend::setWifiPassword(const QString &password) {
@@ -372,7 +397,7 @@ void Backend::setWifiPassword(const QString &password) {
     QFile::setPermissions(m_settings.fileName(), QFile::ReadOwner | QFile::WriteOwner);
     emit wifiPasswordChanged();
 
-    if (m_wifiDirectRunning) startWifiClient();
+    if (m_wifiRunning) startWifiClient();
 }
 
 void Backend::toggleBluetooth() {

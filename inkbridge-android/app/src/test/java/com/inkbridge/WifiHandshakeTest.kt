@@ -8,7 +8,7 @@ import org.junit.Test
 class WifiHandshakeTest {
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
-    /** Same values as in test_wifidirectclient.cpp, so the two apps cannot drift apart. */
+    /** Same values as in test_wificlient.cpp, so the two apps cannot drift apart. */
     @Test fun proofMatchesDesktop() {
         val tabletNonce = ByteArray(16) { it.toByte() }
         val pcNonce = ByteArray(16) { (16 + it).toByte() }

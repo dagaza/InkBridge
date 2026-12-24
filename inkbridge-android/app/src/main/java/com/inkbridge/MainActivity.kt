@@ -150,8 +150,16 @@ class MainActivity : ComponentActivity() {
         WifiDirectService.onCredentialsReady = { ssid, passphrase -> 
             runOnUiThread { viewModel.setWifiDirectCredentials(ssid, passphrase) } 
         }
-        WifiDirectService.onConnected = { runOnUiThread { viewModel.confirmWifiDirectConnected() } }
-        WifiDirectService.onDisconnected = { runOnUiThread { viewModel.wifiDirectLost() } }
+        WifiDirectService.onConnected = { runOnUiThread { viewModel.confirmWifiConnected("Connected via WiFi Direct") } }
+        WifiDirectService.onDisconnected = { runOnUiThread { viewModel.wifiLost() } }
+
+        HomeWifiService.onStatusChanged = { msg -> runOnUiThread { viewModel.updateStatus(msg) } }
+        HomeWifiService.onNoWifi = { runOnUiThread { viewModel.homeWifiMissing() } }
+        HomeWifiService.onReady = { address, password ->
+            runOnUiThread { viewModel.setHomeWifiDetails(address, password) }
+        }
+        HomeWifiService.onConnected = { runOnUiThread { viewModel.confirmWifiConnected("Connected via Home WiFi") } }
+        HomeWifiService.onDisconnected = { runOnUiThread { viewModel.wifiLost() } }
 
         // Apply Theme
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -192,6 +200,10 @@ class MainActivity : ComponentActivity() {
                             currentNightMode = newMode
                         },
                         onConnectUsb = { findAndConnectUsb() },
+                        onConnectHomeWifi = {
+                            WifiDirectService.closeStream()
+                            HomeWifiService.start(this)
+                        },
                         onConnectWifiDirect = { findAndConnectWifiDirect() },
                         onConnectBluetooth = { findAndConnectBluetooth() },
                         onStartBtScan = { startBluetoothScan() },
@@ -275,6 +287,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun findAndConnectWifiDirect() {
+        HomeWifiService.close()
         val permissionsNeeded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             listOf(Manifest.permission.NEARBY_WIFI_DEVICES)
         } else {

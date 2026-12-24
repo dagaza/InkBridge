@@ -17,7 +17,7 @@
 #include <thread> // REQUIRED
 #include <chrono> // REQUIRED
 #include <libusb-1.0/libusb.h>
-#include "wifidirectclient.h"
+#include "wificlient.h"
 #include "virtualstylus.h"
 #include "accessory.h"
 #include "displayscreentranslator.h"
@@ -33,7 +33,7 @@ class Backend : public QObject
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
     Q_PROPERTY(QStringList usbDevices READ usbDevices NOTIFY usbDevicesChanged)
-    Q_PROPERTY(bool isWifiDirectRunning READ isWifiDirectRunning NOTIFY wifiDirectStatusChanged)
+    Q_PROPERTY(bool isWifiRunning READ isWifiRunning NOTIFY wifiStatusChanged)
     Q_PROPERTY(QVariantList pressurePoints READ pressurePoints NOTIFY pressureCurveChanged)
     Q_PROPERTY(QVariantList pressureCurveSamples READ pressureCurveSamples NOTIFY pressureCurveChanged)
     Q_PROPERTY(int pressurePreset READ pressurePreset WRITE setPressurePreset NOTIFY pressureCurveChanged)
@@ -44,6 +44,8 @@ class Backend : public QObject
     Q_PROPERTY(QString proportionsInfo READ proportionsInfo NOTIFY proportionsInfoChanged)
     Q_PROPERTY(int selectedScreen READ selectedScreen NOTIFY selectedScreenChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY settingsChanged)
+    Q_PROPERTY(QString wifiAddress READ wifiAddress NOTIFY wifiAddressChanged)
+    Q_PROPERTY(bool wifiAddressNeeded READ wifiAddressNeeded NOTIFY wifiAddressChanged)
     Q_PROPERTY(QString wifiPassword READ wifiPassword WRITE setWifiPassword NOTIFY wifiPasswordChanged)
     Q_PROPERTY(QString inputError READ inputError NOTIFY inputErrorChanged)
 
@@ -57,7 +59,7 @@ public:
     QString connectionStatus() const;
     bool isConnected() const;
     QStringList usbDevices() const;
-    bool isWifiDirectRunning() const;
+    bool isWifiRunning() const;
     QVariantList pressurePoints() const;       // QPointF each
     QVariantList pressureCurveSamples() const; // Output for evenly spaced inputs
     int pressurePreset() const;                // 0 soft, 1 linear, 2 firm, -1 custom
@@ -70,6 +72,8 @@ public:
     bool keepProportions() const { return m_keepProportions; }
     QString proportionsInfo() const; // What the setting does with this tablet and screen
     QString wifiPassword() const { return m_wifiPassword; }
+    QString wifiAddress() const { return m_wifiAddress; }
+    bool wifiAddressNeeded() const { return m_wifiAddressNeeded; } // Not found by itself
     // Why the virtual tablet could not be created; empty when it works.
     QString inputError() const { return m_inputError; }
 
@@ -95,7 +99,8 @@ public slots:
     void setDarkMode(bool dark);
     void setKeepProportions(bool keep);
     void setWifiPassword(const QString &password);
-    void toggleWifiDirect();
+    void setWifiAddress(const QString &address);
+    void toggleWifi();
     void toggleDebug(bool enable);
     void resetDefaults();
     void toggleBluetooth();
@@ -105,7 +110,7 @@ signals:
     void connectionStatusChanged();
     void isConnectedChanged();
     void usbDevicesChanged();
-    void wifiDirectStatusChanged();
+    void wifiStatusChanged();
     void settingsChanged();
     void pressureCurveChanged();
     void bluetoothStatusChanged();
@@ -113,15 +118,19 @@ signals:
     void inputErrorChanged();
     void proportionsInfoChanged();
     void wifiPasswordChanged();
+    void wifiAddressChanged();
 
 private:
     VirtualStylus *m_stylus;
     DisplayScreenTranslator *m_displayTranslator;
     PressureTranslator *m_pressureTranslator;
-    WifiDirectClient *m_wifiClient; // Lives in m_wifiThread
+    WifiClient *m_wifiClient; // Lives in m_wifiThread
     QThread m_wifiThread;
     QString m_wifiPassword;         // As shown on the tablet
+    QString m_wifiAddress;          // Of the tablet on the home network, last known
+    bool m_wifiAddressNeeded = false;
     void startWifiClient();
+    void rememberWifiAddress(const QString &address, bool needed);
     BluetoothServer *m_bluetoothServer;
         
     QVector<QRect> m_screenRects;
@@ -132,7 +141,7 @@ private:
     
     QString m_status;
     bool m_connected;
-    bool m_wifiDirectRunning;
+    bool m_wifiRunning;
     bool m_bluetoothRunning;
     bool trySwitchToAccessoryMode(libusb_device *dev, libusb_device_handle *handle);
     

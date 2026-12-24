@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.TouchApp
@@ -43,6 +44,7 @@ fun DashboardScreen(
     isDarkTheme: Boolean,
     onThemeChanged: (Int) -> Unit,
     onConnectUsb: () -> Unit,
+    onConnectHomeWifi: () -> Unit,
     onConnectWifiDirect: () -> Unit,
     onConnectBluetooth: () -> Unit,
     onStartBtScan: () -> Unit,
@@ -125,7 +127,7 @@ fun DashboardScreen(
                     contentScale = ContentScale.FillWidth
                 )
 
-                Spacer(modifier = Modifier.height(150.dp))
+                Spacer(modifier = Modifier.height(72.dp))
                 StatusCard(status = uiState.statusMessage)
 
                 if (uiState.showTroubleshootingHint) {
@@ -146,25 +148,33 @@ fun DashboardScreen(
 
                 Spacer(modifier = Modifier.height(48.dp))
 
-                GradientConnectButton(
-                    text = "Connect via USB",
-                    icon = Icons.Default.Usb,
-                    onClick = { onConnectUsb() }
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-                GradientConnectButton(
-                    text = "Connect via WiFi Direct",
-                    icon = Icons.Default.Wifi,
-                    onClick = { onConnectWifiDirect() }
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-                GradientConnectButton(
-                    text = "Connect via Bluetooth",
-                    icon = Icons.Default.Bluetooth,
-                    onClick = { onConnectBluetooth() }
-                )
+                // Two rows, so that everything fits on small tablets as well
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        GradientConnectButton(
+                            text = "Connect via USB",
+                            icon = Icons.Default.Usb,
+                            onClick = { onConnectUsb() }
+                        )
+                        GradientConnectButton(
+                            text = "Connect via Home WiFi",
+                            icon = Icons.Default.Home,
+                            onClick = { onConnectHomeWifi() }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        GradientConnectButton(
+                            text = "Connect via WiFi Direct",
+                            icon = Icons.Default.Wifi,
+                            onClick = { onConnectWifiDirect() }
+                        )
+                        GradientConnectButton(
+                            text = "Connect via Bluetooth",
+                            icon = Icons.Default.Bluetooth,
+                            onClick = { onConnectBluetooth() }
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.weight(1f))
 
@@ -206,6 +216,7 @@ fun DashboardScreen(
     if (uiState.showWifiDirectDialog) {
         WifiDirectCredentialsDialog(
             ssid = uiState.wifiDirectSsid,
+            homeAddress = uiState.homeWifiAddress,
             passphrase = uiState.wifiDirectPassphrase,
             onDismiss = { viewModel.closeWifiDirectDialog() }
         )
@@ -225,6 +236,7 @@ fun DashboardScreen(
 @Composable
 fun WifiDirectCredentialsDialog(
     ssid: String,
+    homeAddress: String?, // Null for WiFi Direct
     passphrase: String,
     onDismiss: () -> Unit
 ) {
@@ -238,7 +250,7 @@ fun WifiDirectCredentialsDialog(
         shape = RoundedCornerShape(20.dp),
         title = {
             Text(
-                text = "Connect to WiFi Direct",
+                text = if (homeAddress != null) "Connect via Home WiFi" else "Connect via WiFi Direct",
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,
                 color = Color(0xFF0082C8)
@@ -247,7 +259,11 @@ fun WifiDirectCredentialsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    text = "1. In InkBridge on your PC, press Connect via WiFi Direct and enter this password.\n2. In your PC's WiFi settings, join this network with the same password.",
+                    text = if (homeAddress != null) {
+                        "1. Make sure your PC is on the same network as this tablet.\n2. In InkBridge on your PC, press Connect via WiFi and enter this password. The address is only needed if your PC asks for it."
+                    } else {
+                        "1. In InkBridge on your PC, press Connect via WiFi and enter this password.\n2. In your PC's WiFi settings, join this network with the same password."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isDark) Color(0xFFB0BEC5) else Color(0xFF546E7A)
                 )
@@ -264,12 +280,12 @@ fun WifiDirectCredentialsDialog(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Network",
+                        text = if (homeAddress != null) "Address" else "Network",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isDark) Color(0xFF78909C) else Color(0xFF90A4AE)
                     )
                     Text(
-                        text = ssid,
+                        text = homeAddress ?: ssid,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
                         color = if (isDark) Color.White else Color(0xFF1A1A2E)

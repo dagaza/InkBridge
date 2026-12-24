@@ -183,13 +183,18 @@ object WifiDirectService {
             candidate.close()
             return
         }
-        val output = object : OutputStream() {
-            override fun write(b: Int) { /* Unused */ }
-            override fun write(b: ByteArray, off: Int, len: Int) = candidate.send(b, off, len)
-        }
-        val stylusOnly = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            .getBoolean("stylus_only", false)
         server = candidate
-        currentListener = TouchListener(output, stylusOnly)
+        currentListener = createTouchListener(context, candidate)
     }
+}
+
+/** Sends pen input to whichever PC is connected to [server]. */
+internal fun createTouchListener(context: Context, server: WifiPenServer): TouchListener {
+    val output = object : OutputStream() {
+        override fun write(b: Int) { /* Unused */ }
+        override fun write(b: ByteArray, off: Int, len: Int) = server.send(b, off, len)
+    }
+    val stylusOnly = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        .getBoolean("stylus_only", false)
+    return TouchListener(output, stylusOnly)
 }

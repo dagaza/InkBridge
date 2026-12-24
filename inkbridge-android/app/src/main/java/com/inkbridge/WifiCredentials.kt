@@ -3,7 +3,10 @@ package com.inkbridge
 import android.content.Context
 import java.security.SecureRandom
 
-/** Network name and password of this tablet's Wi-Fi Direct group. */
+/**
+ * Network name and password of this tablet's Wi-Fi Direct group. The password is
+ * also the one for home Wi-Fi, so that it has to be entered on the PC only once.
+ */
 data class WifiCredentials(val networkName: String, val password: String) {
     companion object {
         // No 0/O, 1/l/I: the password is read off one screen and typed on another.

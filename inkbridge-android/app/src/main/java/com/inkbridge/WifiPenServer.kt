@@ -53,6 +53,7 @@ class WifiPenServer(
             val socket = try { serverSocket.accept() } catch (_: IOException) { break }
             val accepted = try {
                 socket.tcpNoDelay = true
+                socket.trafficClass = 0xB8 // "Expedited": ahead of downloads on a busy Wi-Fi
                 socket.soTimeout = HANDSHAKE_TIMEOUT_MS
                 WifiHandshake.serve(socket.getInputStream(), socket.getOutputStream(), password)
             } catch (_: IOException) {

@@ -20,7 +20,7 @@ import javax.crypto.spec.SecretKeySpec
  * After that the tablet streams pen packets, and the PC sends one zero byte per
  * second to show that it is still there.
  *
- * Must match wifidirectclient.cpp. Bump VERSION when the format changes.
+ * Must match wificlient.cpp. Bump VERSION when the format changes.
  */
 object WifiHandshake {
     const val VERSION: Byte = 2
