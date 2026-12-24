@@ -16,6 +16,18 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DESKTOP="$HERE/inkbridge-desktop"
 BINARY="$DESKTOP/build/InkBridge"
 
+# Never install a build that is older than the source code it should contain.
+if [ -x "$BINARY" ]; then
+    CHANGED="$(find "$DESKTOP" \( -path "$DESKTOP/build*" -o -path "$DESKTOP/tests" \) -prune -o \
+        -type f \( -name '*.cpp' -o -name '*.c' -o -name '*.h' -o -name '*.qml' -o -name '*.qrc' \) \
+        -newer "$BINARY" -print -quit)"
+    if [ -n "$CHANGED" ]; then
+        echo "The program in inkbridge-desktop/build is older than the source code." >&2
+        echo "Build it again (see README.md), then run this again. Nothing was installed." >&2
+        exit 1
+    fi
+fi
+
 echo "Installing device permissions..."
 install -Dm644 "$DESKTOP/assets/70-inkbridge.rules" /etc/udev/rules.d/70-inkbridge.rules
 rm -f /etc/udev/rules.d/99-inkbridge.rules # Installed by earlier versions
