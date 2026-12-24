@@ -28,4 +28,9 @@ struct PenPacket {
 
 #pragma pack(pop)
 
+// A packet with this tool type is not a pen event: x and y hold the size of the
+// tablet's drawing area in pixels. Sent whenever the pen or finger comes down.
+// Its action (64) is unknown to older versions, which just ignore it.
+constexpr uint8_t TABLET_SIZE_TOOL_TYPE = 100;
+
 #endif // PROTOCOL_H

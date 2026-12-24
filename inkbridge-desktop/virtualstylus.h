@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QScreen>
 #include <QRect>
+#include <QSize>
+#include <QSizeF>
 #include <mutex>
 #include <thread>
 #include <atomic>
@@ -43,14 +45,28 @@ public:
     void setInputResolution(int width, int height);
     void setSwapAxis(bool swap);
 
+    // Use only the part of the tablet that has the same shape as the screen, so
+    // that circles stay circles. The whole screen remains reachable.
+    void setKeepProportions(bool keep);
+    void setTabletSize(int width, int height); // As reported by the tablet
+    QSize tabletSize() const;                  // Empty until it has been
+    // Share of the tablet's own width and height in use, 0 to 1 each.
+    QSizeF activeArea() const;
+
+signals:
+    void tabletSizeChanged(); // May be emitted from an input thread
+
 private:
     int  fd       = -1;
     bool swapAxis = false; // Protected by m_mutex
+    bool keepProportions = false; // Protected by m_mutex
+    QSize m_tabletSize;           // Protected by m_mutex
+    QSizeF activeAreaLocked() const; // Must be called with m_mutex held
 
     // --- THREADING & WATCHDOG ---
     // We use a mutex to ensure the 'Watchdog Thread' and 'USB Thread'
     // don't try to write to the file descriptor (fd) at the exact same time.
-    std::mutex            m_mutex;
+    mutable std::mutex    m_mutex;
     std::thread           m_watchdogThread;
     std::atomic<bool>     m_watchdogRunning;
     std::atomic<int64_t>  m_lastEventTime; // Last pen event, in nanoseconds

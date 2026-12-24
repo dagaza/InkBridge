@@ -46,7 +46,10 @@ class TouchListenerTest {
             0, buttons, 1f, 1f, 0, 0, 0, 0
         )
 
-    private fun sent(): List<Sent> {
+    /** Pen events only; tablet size reports are checked separately. */
+    private fun sent() = packets().filter { it.tool != 100 }
+
+    private fun packets(): List<Sent> {
         val b = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN)
         return List(b.capacity() / 22) { i ->
             Sent(b.get(i * 22).toInt(), b.get(i * 22 + 1).toInt(), Math.round(b.getInt(i * 22 + 2) / 327.67f))
@@ -99,6 +102,21 @@ class TouchListenerTest {
         l.onGenericMotion(view, event(MotionEvent.ACTION_BUTTON_PRESS, pen, buttons = button))
         l.onTouch(view, event(MOVE, pen, buttons = button))
         assertEquals(listOf(DOWN, MOVE or 32), sent().map { it.action })
+    }
+
+    @Test fun reportsTabletSizeBeforeEveryStroke() {
+        view.layout(0, 0, 2560, 1600)
+        val l = TouchListener(out)
+        repeat(2) {
+            l.onTouch(view, event(DOWN, pen))
+            l.onTouch(view, event(MOVE, pen))
+            l.onTouch(view, event(UP, pen))
+        }
+        assertEquals(listOf(100, PEN, PEN, PEN, 100, PEN, PEN, PEN), packets().map { it.tool })
+        val report = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(64, report.get(1).toInt())
+        assertEquals(2560, report.getInt(2))
+        assertEquals(1600, report.getInt(6))
     }
 
     @Test fun hoverIsForwardedForPenOnly() {

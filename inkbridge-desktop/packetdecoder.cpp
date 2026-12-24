@@ -47,6 +47,11 @@ void PacketDecoder::decode(const uint8_t* raw)
     PenPacket packet;
     std::memcpy(&packet, raw, sizeof(packet));
 
+    if (packet.toolType == TABLET_SIZE_TOOL_TYPE) {
+        if (onTabletSize) onTabletSize(packet.x, packet.y);
+        return;
+    }
+
     AccessoryEventData event;
     event.toolType = packet.toolType;
     event.action   = packet.action;

@@ -38,6 +38,8 @@ class Backend : public QObject
     Q_PROPERTY(int minPressure READ minPressure NOTIFY settingsChanged)
     Q_PROPERTY(bool swapAxis READ swapAxis NOTIFY settingsChanged)
     Q_PROPERTY(bool isBluetoothRunning READ isBluetoothRunning NOTIFY bluetoothStatusChanged)
+    Q_PROPERTY(bool keepProportions READ keepProportions WRITE setKeepProportions NOTIFY settingsChanged)
+    Q_PROPERTY(QString proportionsInfo READ proportionsInfo NOTIFY proportionsInfoChanged)
     Q_PROPERTY(int selectedScreen READ selectedScreen NOTIFY selectedScreenChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY settingsChanged)
     Q_PROPERTY(QString wifiPassword READ wifiPassword WRITE setWifiPassword NOTIFY wifiPasswordChanged)
@@ -59,6 +61,8 @@ public:
     bool swapAxis() const;
     int selectedScreen() const { return m_selectedScreen; }
     bool darkMode() const { return m_darkMode; }
+    bool keepProportions() const { return m_keepProportions; }
+    QString proportionsInfo() const; // What the setting does with this tablet and screen
     QString wifiPassword() const { return m_wifiPassword; }
     // Why the virtual tablet could not be created; empty when it works.
     QString inputError() const { return m_inputError; }
@@ -82,6 +86,7 @@ public slots:
     void setMinPressure(int value);
     void setSwapAxis(bool swap);
     void setDarkMode(bool dark);
+    void setKeepProportions(bool keep);
     void setWifiPassword(const QString &password);
     void toggleWifiDirect();
     void toggleDebug(bool enable);
@@ -98,6 +103,7 @@ signals:
     void bluetoothStatusChanged();
     void selectedScreenChanged();
     void inputErrorChanged();
+    void proportionsInfoChanged();
     void wifiPasswordChanged();
 
 private:
@@ -126,6 +132,7 @@ private:
     int m_minPressure;
     bool m_swapAxis;
     bool m_darkMode = false;
+    bool m_keepProportions = false;
     QString m_inputError;
 
     QSettings m_settings;

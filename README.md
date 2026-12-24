@@ -128,6 +128,7 @@ sudo udevadm trigger
 ### Advanced Controls
 * **Pressure Sensitivity:** Adjusts the logarithmic curve. Higher values make it easier to reach 100% pressure.
 * **Minimum Pressure:** Sets a deadzone floor to ignore accidental light touches (ghosting).
+* **Keep Proportions:** Makes circles stay circles when the tablet and the screen have different shapes. The whole screen stays reachable; a strip along two edges of the tablet goes unused instead. Off by default.
 * **Reset Connection:** If the device gets stuck or the USB handle is busy, click the "Reset Connection" button in the sidebar to force a USB bus reset and driver re-attachment.
 
 ## 🔧 Troubleshooting

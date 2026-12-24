@@ -79,6 +79,69 @@ private slots:
         QCOMPARE(key(BTN_TOOL_PEN), 0);
     }
 
+    // Draws a line of the same physical length along each tablet axis and
+    // returns how long they come out on the screen, in screen pixels.
+    QSizeF drawnSquare(QSize tablet, QSize screen, bool swap) {
+        const int side = 200; // Tablet pixels, short enough to stay on every tablet
+        const int cx = 16384, cy = 16384;
+        const int dx = side * 32767 / tablet.width(), dy = side * 32767 / tablet.height();
+        const auto pixels = [&](int code, int extent) { return axis(code) * double(extent) / 65535; };
+
+        send(ACTION_DOWN, 0, 0, cx, cy);
+        const double x0 = pixels(ABS_X, screen.width()), y0 = pixels(ABS_Y, screen.height());
+        send(ACTION_MOVE, 0, 0, cx + dx, cy);
+        const double alongX = swap ? pixels(ABS_Y, screen.height()) - y0 : pixels(ABS_X, screen.width()) - x0;
+        send(ACTION_MOVE, 0, 0, cx, cy + dy);
+        const double alongY = swap ? pixels(ABS_X, screen.width()) - x0 : pixels(ABS_Y, screen.height()) - y0;
+        return QSizeF(qAbs(alongX), qAbs(alongY));
+    }
+
+    void keepProportions_data() {
+        QTest::addColumn<QSize>("tablet");
+        QTest::addColumn<QSize>("screen");
+        QTest::addColumn<bool>("swap");
+        QTest::newRow("16:10 tablet, 16:9 screen") << QSize(2560, 1600) << QSize(1920, 1080) << false;
+        QTest::newRow("4:3 tablet, ultrawide")     << QSize(2048, 1536) << QSize(3440, 1440) << false;
+        QTest::newRow("phone, 4:3 screen")         << QSize(2400, 1080) << QSize(1600, 1200) << false;
+        QTest::newRow("same shape")                << QSize(1280, 720)  << QSize(1920, 1080) << false;
+        QTest::newRow("swapped, portrait screen")  << QSize(2560, 1600) << QSize(1080, 1920) << true;
+        QTest::newRow("swapped, landscape screen") << QSize(2560, 1600) << QSize(1920, 1080) << true;
+    }
+    void keepProportions() {
+        QFETCH(QSize, tablet);
+        QFETCH(QSize, screen);
+        QFETCH(bool, swap);
+        m_stylus->setTotalDesktopGeometry(QRect(QPoint(), screen));
+        m_stylus->setTargetScreen(QRect(QPoint(), screen));
+        m_stylus->setTabletSize(tablet.width(), tablet.height());
+        m_stylus->setSwapAxis(swap);
+        m_stylus->setKeepProportions(true);
+
+        const QSizeF drawn = drawnSquare(tablet, screen, swap);
+        QVERIFY2(qAbs(drawn.width() / drawn.height() - 1) < 0.01,
+                 qPrintable(QString("%1 x %2").arg(drawn.width()).arg(drawn.height())));
+
+        // Every corner of the screen is reachable from inside the tablet, and
+        // one direction uses the tablet completely.
+        const QSizeF area = m_stylus->activeArea();
+        QVERIFY(area.width() <= 1 && area.height() <= 1);
+        QCOMPARE(qMax(area.width(), area.height()), 1.0);
+        const int left = qRound((1 - area.width()) / 2 * 32767), top = qRound((1 - area.height()) / 2 * 32767);
+        send(ACTION_MOVE, 0, 0, left, top);
+        const int x0 = axis(ABS_X), y0 = axis(ABS_Y);
+        send(ACTION_MOVE, 0, 0, 32767 - left, 32767 - top);
+        QVERIFY(qAbs(axis(ABS_X) - x0) > 65350);
+        QVERIFY(qAbs(axis(ABS_Y) - y0) > 65350);
+    }
+
+    void withoutTheLockNothingChanges() {
+        m_stylus->setTabletSize(2560, 1600);
+        QCOMPARE(m_stylus->activeArea(), QSizeF(1, 1));
+        send(ACTION_DOWN, 0, 0, 0, 32767);
+        QCOMPARE(axis(ABS_X), 0);
+        QVERIFY(axis(ABS_Y) > 65000);
+    }
+
     void swapAxisRotatesTiltWithPosition() {
         send(ACTION_DOWN, 30, 10, 0, 0);
         QCOMPARE(axis(ABS_TILT_X), 30);

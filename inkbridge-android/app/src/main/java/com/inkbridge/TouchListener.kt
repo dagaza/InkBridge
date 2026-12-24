@@ -83,6 +83,7 @@ class TouchListener(
             MotionEvent.ACTION_HOVER_MOVE,
             MotionEvent.ACTION_HOVER_EXIT -> {
                 if (activePointerId == NO_POINTER && isAllowed(event.getToolType(0))) {
+                    if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) sendTabletSize(view)
                     send(view, event, 0, event.actionMasked)
                 }
             }
@@ -105,8 +106,18 @@ class TouchListener(
             send(view, event, index, MotionEvent.ACTION_CANCEL)
         }
         activePointerId = event.getPointerId(index)
+        sendTabletSize(view)
         send(view, event, index, MotionEvent.ACTION_DOWN)
     }
+
+    /**
+     * Tells the desktop the shape of the drawing area, for its Keep Proportions
+     * setting. Repeated for every stroke, so that a desktop app that was
+     * restarted or connected later has it too.
+     */
+    private fun sendTabletSize(view: View) = writePacket(
+        toolType = TABLET_SIZE_TOOL_TYPE, action = TABLET_SIZE_ACTION, x = view.width, y = view.height
+    )
 
     private fun isPen(toolType: Int) =
         toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
@@ -167,15 +178,21 @@ class TouchListener(
         val tiltXDeg = StylusTilt.xDegrees(tiltRad, orientationRad)
         val tiltYDeg = StylusTilt.yDegrees(tiltRad, orientationRad)
 
+        writePacket(toolType, actionWithButton, finalX, finalY, pressureInt, tiltXDeg, tiltYDeg)
+    }
+
+    private fun writePacket(
+        toolType: Int, action: Int, x: Int, y: Int, pressure: Int = 0, tiltX: Int = 0, tiltY: Int = 0
+    ) {
         synchronized(buffer) {
             buffer.clear()
             buffer.put(toolType.toByte())
-            buffer.put(actionWithButton.toByte())
-            buffer.putInt(finalX)
-            buffer.putInt(finalY)
-            buffer.putInt(pressureInt)
-            buffer.putInt(tiltXDeg)
-            buffer.putInt(tiltYDeg)
+            buffer.put(action.toByte())
+            buffer.putInt(x)
+            buffer.putInt(y)
+            buffer.putInt(pressure)
+            buffer.putInt(tiltX)
+            buffer.putInt(tiltY)
 
             try {
                 // EXPLICITLY pass length to prevent the stream from consuming the raw array reference blindly
@@ -189,5 +206,9 @@ class TouchListener(
     private companion object {
         const val NO_POINTER = -1
         const val TOOL_TYPE_PALM = 5 // Hidden MotionEvent.TOOL_TYPE_PALM
+
+        // See protocol.h. Older desktop versions ignore the unknown action.
+        const val TABLET_SIZE_TOOL_TYPE = 100
+        const val TABLET_SIZE_ACTION = 64
     }
 }

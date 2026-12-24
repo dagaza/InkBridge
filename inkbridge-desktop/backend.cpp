@@ -36,6 +36,7 @@ Backend::Backend(QObject *parent)
     for (PacketDecoder *decoder : {&m_wifiClient->decoder, &m_bluetoothDecoder}) {
         decoder->onEvent     = [this](AccessoryEventData &e) { m_stylus->handleAccessoryEventData(&e); };
         decoder->onHeartbeat = [this] { m_stylus->noteStreamAlive(); };
+        decoder->onTabletSize = [this](int w, int h) { m_stylus->setTabletSize(w, h); };
     }
     m_wifiClient->onStreamEnded = [this] { m_stylus->releasePen(); };
 
@@ -87,6 +88,11 @@ Backend::Backend(QObject *parent)
         emit bluetoothStatusChanged();
     });
 
+    // Everything the info text depends on
+    connect(m_stylus, &VirtualStylus::tabletSizeChanged, this, &Backend::proportionsInfoChanged);
+    connect(this, &Backend::settingsChanged, this, &Backend::proportionsInfoChanged);
+    connect(this, &Backend::selectedScreenChanged, this, &Backend::proportionsInfoChanged);
+
     loadSettings();
     refreshScreens();
 
@@ -130,6 +136,7 @@ void Backend::loadSettings() {
     setMinPressure(m_settings.value("minPressure", 0).toInt());
     setSwapAxis(m_settings.value("swapAxis", false).toBool());
     setDarkMode(m_settings.value("darkMode", false).toBool());
+    setKeepProportions(m_settings.value("keepProportions", false).toBool());
     m_preferredScreen = m_settings.value("screen").toString();
     m_wifiPassword = m_settings.value("wifiPassword").toString();
 }
@@ -285,6 +292,29 @@ void Backend::setSwapAxis(bool swap) {
     emit settingsChanged();
 }
 
+void Backend::setKeepProportions(bool keep) {
+    m_keepProportions = keep;
+    m_stylus->setKeepProportions(keep);
+    m_settings.setValue("keepProportions", keep);
+    emit settingsChanged();
+}
+
+QString Backend::proportionsInfo() const {
+    if (!m_keepProportions)
+        return "Off: the tablet is stretched to fill the screen, so circles may look like ovals.";
+    if (m_stylus->tabletSize().isEmpty())
+        return "Takes effect when you first touch the tablet. Needs the current InkBridge app on it.";
+
+    const QSizeF area = m_stylus->activeArea();
+    const int unusedWidth  = qRound((1 - area.width())  * 100);
+    const int unusedHeight = qRound((1 - area.height()) * 100);
+    if (unusedWidth > 0)
+        return QString("%1% of the tablet's width is unused, split between its left and right edges.").arg(unusedWidth);
+    if (unusedHeight > 0)
+        return QString("%1% of the tablet's height is unused, split between its top and bottom edges.").arg(unusedHeight);
+    return "The tablet and the screen have the same shape, so all of it is used.";
+}
+
 void Backend::setDarkMode(bool dark) {
     m_darkMode = dark;
     m_settings.setValue("darkMode", dark);
@@ -353,6 +383,7 @@ void Backend::resetDefaults() {
     setPressureSensitivity(50);
     setMinPressure(0);
     setSwapAxis(false);
+    setKeepProportions(false);
     qDebug() << "Defaults Reset";
 }
 

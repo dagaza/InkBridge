@@ -44,6 +44,7 @@ void accessory_main(InkBridge::UsbConnection* conn, VirtualStylus* virtualStylus
 
     PacketDecoder decoder;
     decoder.onHeartbeat = [virtualStylus] { virtualStylus->noteStreamAlive(); };
+    decoder.onTabletSize = [virtualStylus](int w, int h) { virtualStylus->setTabletSize(w, h); };
     decoder.onEvent = [&](AccessoryEventData& eventData) {
         // Only print when the action or tool changes, not on every move.
         if (InkBridge::debugMode &&

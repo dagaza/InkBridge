@@ -50,6 +50,18 @@ private slots:
         QCOMPARE(beats, 1);
     }
 
+    void tabletSizeIsNotAnEvent() {
+        PacketDecoder decoder;
+        int events = 0;
+        QSize size;
+        decoder.onEvent = [&](AccessoryEventData&) { ++events; };
+        decoder.onTabletSize = [&](int w, int h) { size = QSize(w, h); };
+        const PenPacket p{TABLET_SIZE_TOOL_TYPE, 64, 2560, 1600, 0, 0, 0};
+        decoder.feed(&p, sizeof(p));
+        QCOMPARE(size, QSize(2560, 1600));
+        QCOMPARE(events, 0);
+    }
+
     void resetForgetsPartialPacket() {
         PacketDecoder decoder;
         int events = 0;

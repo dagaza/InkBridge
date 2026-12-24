@@ -855,7 +855,7 @@ ApplicationWindow {
                                     Behavior on color { ColorAnimation { duration: animDuration } }
                                 }
 
-                                // Toggles (Only Fix Rotation remains here)
+                                // Toggles
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 12
@@ -895,6 +895,56 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+                                    Label {
+                                        text: "Keep Proportions"
+                                        color: textCol
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                    }
+                                    CheckBox {
+                                        checked: backend.keepProportions
+                                        onToggled: backend.setKeepProportions(checked)
+                                        
+                                        indicator: Rectangle {
+                                            implicitWidth: 22
+                                            implicitHeight: 22
+                                            x: parent.leftPadding
+                                            y: parent.height / 2 - height / 2
+                                            radius: 5
+                                            border.color: parent.checked ? accentCol : borderCol
+                                            border.width: 2
+                                            color: parent.checked ? accentCol : "transparent"
+                                            
+                                            Behavior on color { ColorAnimation { duration: animDuration } }
+                                            Behavior on border.color { ColorAnimation { duration: animDuration } }
+                                            
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "✓"
+                                                color: "white"
+                                                font.pixelSize: 14
+                                                font.bold: true
+                                                opacity: parent.parent.checked ? 1 : 0
+                                                
+                                                Behavior on opacity { NumberAnimation { duration: 150 } }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: backend.proportionsInfo
+                                    wrapMode: Text.WordWrap
+                                    font.pixelSize: 12
+                                    color: subTextCol
+                                    Behavior on color { ColorAnimation { duration: animDuration } }
                                 }
 
                                 Rectangle {

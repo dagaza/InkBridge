@@ -22,6 +22,7 @@ class PacketDecoder
 public:
     std::function<void(AccessoryEventData&)> onEvent;
     std::function<void()> onHeartbeat; // Idle keep-alive (all bytes 127)
+    std::function<void(int width, int height)> onTabletSize;
 
     void feed(const void* data, std::size_t size);
     void reset() { m_pendingSize = 0; }

@@ -232,7 +232,7 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
         m_isTouching = isTouching;
 
         // -------------------------------------------------------------------
-        // 3. COORDINATE LOGIC (UNMODIFIED)
+        // 3. COORDINATE LOGIC
         // -------------------------------------------------------------------
         int32_t finalX = 0;
         int32_t finalY = 0;
@@ -253,6 +253,14 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
             }
             double xPercent      = calcX / maxInputX;
             double yPercent      = calcY / maxInputY;
+
+            // Stretch the active area, which is centered on the tablet, to the
+            // whole screen. Anything outside it ends up on the screen's edge.
+            QSizeF area = activeAreaLocked();
+            if (this->swapAxis) area.transpose();
+            xPercent = (xPercent - 0.5) / area.width()  + 0.5;
+            yPercent = (yPercent - 0.5) / area.height() + 0.5;
+
             double monitorPixelX = targetScreenGeometry.x() + (xPercent * targetScreenGeometry.width());
             double monitorPixelY = targetScreenGeometry.y() + (yPercent * targetScreenGeometry.height());
             if (monitorPixelX < targetScreenGeometry.left())   monitorPixelX = targetScreenGeometry.left();
@@ -362,4 +370,41 @@ void VirtualStylus::setInputResolution(int width, int height) {
 void VirtualStylus::setSwapAxis(bool swap) {
     std::lock_guard<std::mutex> lock(m_mutex);
     this->swapAxis = swap;
+}
+
+void VirtualStylus::setKeepProportions(bool keep) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    this->keepProportions = keep;
+}
+
+void VirtualStylus::setTabletSize(int width, int height) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const QSize size(width, height);
+        if (size.isEmpty() || size == m_tabletSize) return;
+        m_tabletSize = size;
+    }
+    emit tabletSizeChanged();
+}
+
+QSize VirtualStylus::tabletSize() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_tabletSize;
+}
+
+QSizeF VirtualStylus::activeArea() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return activeAreaLocked();
+}
+
+QSizeF VirtualStylus::activeAreaLocked() const {
+    if (!keepProportions || m_tabletSize.isEmpty() || targetScreenGeometry.isEmpty())
+        return QSizeF(1, 1);
+
+    // With swapped axes the tablet lies on its side relative to the screen.
+    QSizeF screen = targetScreenGeometry.size();
+    if (swapAxis) screen.transpose();
+
+    const QSizeF used = screen.scaled(m_tabletSize, Qt::KeepAspectRatio);
+    return QSizeF(used.width() / m_tabletSize.width(), used.height() / m_tabletSize.height());
 }
