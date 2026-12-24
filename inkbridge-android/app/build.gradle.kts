@@ -25,6 +25,10 @@ android {
         }
     }
 
+    testOptions {
+        unitTests { isIncludeAndroidResources = true }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

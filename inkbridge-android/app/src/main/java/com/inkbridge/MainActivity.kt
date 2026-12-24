@@ -212,7 +212,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        handleIntent(intent)
+        // When Android recreates the activity, the intent that first started it is
+        // delivered again. Connecting a second time would drop the USB connection.
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onDestroy() {

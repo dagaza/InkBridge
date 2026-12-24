@@ -48,12 +48,16 @@
         android:theme="@style/Theme.Peninput"
         tools:targetApi="33">
 
+        <!-- Drawing needs the whole screen, so ask not to be opened in a window.
+             Where that happens anyway, configChanges keeps a new window size
+             from restarting the activity in the middle of a connection. -->
         <activity
             android:name=".MainActivity"
+            android:resizeableActivity="false"
             android:exported="true"
             android:launchMode="singleTask" 
             android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|keyboardHidden|screenSize"> 
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"> 
             
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
