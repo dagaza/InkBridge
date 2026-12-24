@@ -1,0 +1,59 @@
+#!/bin/sh
+# Turns TDLS (direct links between two devices on the same Wi-Fi) off or on.
+#
+# Some Wi-Fi drivers fail to set up such a link, and the tablet, which starts
+# it as soon as there is much traffic, then loses the PC for about ten seconds.
+#
+# Run as root by InkBridge, through pkexec, when the user asks for it:
+#   wifi-fix on    turn TDLS off, now and whenever Wi-Fi connects
+#   wifi-fix off   undo that
+#
+# Exits with 3 where this can't be done, without having changed anything.
+
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 022
+
+HOOK=/etc/NetworkManager/dispatcher.d/90-disable-tdls
+
+# Succeeds if there is at least one Wi-Fi interface that can be told.
+set_tdls_disabled() {
+    result=1
+    for device in /sys/class/net/*/phy80211; do
+        [ -e "$device" ] || continue
+        interface=$(basename "$(dirname "$device")")
+        [ "$(wpa_cli -i "$interface" ping 2>/dev/null)" = PONG ] || continue
+        # Answers FAIL if the driver has no such switch, but wpa_supplicant
+        # itself, which is what matters here, obeys in any case.
+        wpa_cli -i "$interface" set tdls_disabled "$1" >/dev/null 2>&1
+        result=0
+    done
+    return $result
+}
+
+case "${1-}" in
+on)
+    [ -d "$(dirname "$HOOK")" ] || exit 3
+    set_tdls_disabled 1 || exit 3
+    cat > "$HOOK" <<'EOF' || exit 1
+#!/bin/sh
+# Installed by InkBridge ("Fix it"). Direct links (TDLS) fail on this PC's Wi-Fi
+# and cut off the tablet. To undo, use InkBridge's settings or delete this file.
+[ "$2" = up ] && case "$1" in wl*) wpa_cli -i "$1" set tdls_disabled 1 ;; esac
+exit 0
+EOF
+    chmod 755 "$HOOK" || exit 1
+    ;;
+off)
+    if [ -f "$HOOK" ] && grep -q tdls_disabled "$HOOK"; then
+        rm -f "$HOOK" || exit 1
+    fi
+    set_tdls_disabled 0
+    ;;
+*)
+    echo "Usage: wifi-fix on|off" >&2
+    exit 2
+    ;;
+esac
+exit 0

@@ -37,6 +37,12 @@ class Backend : public QObject
     Q_PROPERTY(QVariantList pressurePoints READ pressurePoints NOTIFY pressureCurveChanged)
     Q_PROPERTY(QVariantList pressureCurveSamples READ pressureCurveSamples NOTIFY pressureCurveChanged)
     Q_PROPERTY(int pressurePreset READ pressurePreset WRITE setPressurePreset NOTIFY pressureCurveChanged)
+    // Wi-Fi that keeps losing the tablet: what to tell the user (empty: nothing),
+    // whether "Fix it" can be offered, and whether the fix is in place.
+    Q_PROPERTY(QString wifiProblem READ wifiProblem NOTIFY wifiFixChanged)
+    Q_PROPERTY(bool wifiFixOffered READ wifiFixOffered NOTIFY wifiFixChanged)
+    Q_PROPERTY(bool wifiFixInstalled READ wifiFixInstalled NOTIFY wifiFixChanged)
+    Q_PROPERTY(bool wifiFixBusy READ wifiFixBusy NOTIFY wifiFixChanged)
     Q_PROPERTY(int penButton READ penButton WRITE setPenButton NOTIFY settingsChanged)
     Q_PROPERTY(bool swapAxis READ swapAxis NOTIFY settingsChanged)
     Q_PROPERTY(bool isBluetoothRunning READ isBluetoothRunning NOTIFY bluetoothStatusChanged)
@@ -70,6 +76,10 @@ public:
     int selectedScreen() const { return m_selectedScreen; }
     bool darkMode() const { return m_darkMode; }
     bool keepProportions() const { return m_keepProportions; }
+    QString wifiProblem() const { return m_wifiProblem; }
+    bool wifiFixOffered() const { return m_wifiFixOffered; }
+    bool wifiFixInstalled() const;
+    bool wifiFixBusy() const { return m_wifiFixBusy; }
     QString proportionsInfo() const; // What the setting does with this tablet and screen
     QString wifiPassword() const { return m_wifiPassword; }
     QString wifiAddress() const { return m_wifiAddress; }
@@ -100,6 +110,9 @@ public slots:
     void setKeepProportions(bool keep);
     void setWifiPassword(const QString &password);
     void setWifiAddress(const QString &address);
+    void applyWifiFix() { runWifiFix(true); } // Asks for an administrator's password
+    void undoWifiFix() { runWifiFix(false); }
+    void dismissWifiProblem();
     void toggleWifi();
     void toggleDebug(bool enable);
     void resetDefaults();
@@ -119,6 +132,7 @@ signals:
     void proportionsInfoChanged();
     void wifiPasswordChanged();
     void wifiAddressChanged();
+    void wifiFixChanged();
 
 private:
     VirtualStylus *m_stylus;
@@ -131,6 +145,14 @@ private:
     bool m_wifiAddressNeeded = false;
     void startWifiClient();
     void rememberWifiAddress(const QString &address, bool needed);
+
+    QString m_wifiProblem;
+    bool m_wifiFixOffered = false;
+    bool m_wifiFixBusy = false;
+    bool m_wifiProblemDismissed = false; // Until the next start
+    void reportWifiProblem(bool wireless, const QString &driver);
+    void setWifiProblem(const QString &text, bool offerFix);
+    void runWifiFix(bool on);
     BluetoothServer *m_bluetoothServer;
         
     QVector<QRect> m_screenRects;

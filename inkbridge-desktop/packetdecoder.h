@@ -26,12 +26,14 @@ public:
 
     void feed(const void* data, std::size_t size);
     void reset() { m_pendingSize = 0; }
+    unsigned eventCount() const { return m_eventCount; } // Pen events so far
 
 private:
     void decode(const uint8_t* raw);
 
     std::array<uint8_t, sizeof(PenPacket)> m_pending{};
     std::size_t m_pendingSize = 0;
+    unsigned m_eventCount = 0;
 };
 
 #endif // PACKETDECODER_H

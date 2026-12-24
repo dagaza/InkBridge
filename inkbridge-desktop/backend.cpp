@@ -1,6 +1,10 @@
 #include "backend.h"
 #include "linux-adk.h"
 #include <libusb-1.0/libusb.h>
+#include <QDir>
+#include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QFile>
 #include <algorithm>
 #include <iostream> // For std::cout if needed, though qDebug is preferred for Qt
@@ -57,6 +61,11 @@ Backend::Backend(QObject *parent)
     connect(m_wifiClient, &WifiClient::passwordRejected, this, [this] {
         if (m_wifiRunning)
             updateStatus("WiFi: The tablet did not accept this password. Enter the one it shows.", false);
+    });
+    connect(m_wifiClient, &WifiClient::losesTabletWhileDrawing, this, [this](const QString &interface) {
+        const QString device = "/sys/class/net/" + interface;
+        reportWifiProblem(QFile::exists(device + "/phy80211"),
+                          QFileInfo(QFileInfo(device + "/device/driver").symLinkTarget()).fileName());
     });
     connect(&m_wifiThread, &QThread::finished, m_wifiClient, &QObject::deleteLater);
     m_wifiClient->moveToThread(&m_wifiThread);
@@ -377,6 +386,80 @@ void Backend::rememberWifiAddress(const QString &address, bool needed) {
     m_wifiAddressNeeded = needed;
     m_settings.setValue("wifiAddress", address);
     emit wifiAddressChanged();
+}
+
+// See packaging/wifi-fix for what the problem and the fix are.
+static const QString WIFI_FIX_HELPER = "/usr/lib/inkbridge/wifi-fix";
+static const QString WIFI_FIX_HOOK   = "/etc/NetworkManager/dispatcher.d/90-disable-tdls";
+
+bool Backend::wifiFixInstalled() const { return QFile::exists(WIFI_FIX_HOOK); }
+
+void Backend::reportWifiProblem(bool wireless, const QString &driver) {
+    if (m_wifiProblemDismissed || m_wifiFixBusy) return;
+
+    const QString alternative = "On the tablet, use WiFi Direct or USB instead.";
+    const bool canFix = QFile::exists(WIFI_FIX_HELPER)
+        && QFileInfo(WIFI_FIX_HOOK).dir().exists()
+        && !QStandardPaths::findExecutable("pkexec").isEmpty()
+        && !(QStandardPaths::findExecutable("wpa_cli").isEmpty()
+             && QStandardPaths::findExecutable("wpa_cli", {"/usr/sbin", "/sbin"}).isEmpty());
+
+    if (!wireless || wifiFixInstalled()) {
+        // A PC on a cable can't have this problem, and a fixed one shouldn't.
+        setWifiProblem("The WiFi signal may be weak where the tablet is, or the router may be busy. "
+                       "If it keeps happening: " + alternative, false);
+        return;
+    }
+    // Seen on this driver. Others may do the same, but there it may as well be the signal.
+    const QString cause = driver.startsWith("mt7921")
+        ? "This PC's WiFi card is known to do this: it fails when the tablet tries to talk to it directly "
+          "instead of through the router."
+        : "Some WiFi cards do this: they fail when the tablet tries to talk to them directly instead of "
+          "through the router. A weak signal can also be the reason.";
+    setWifiProblem(cause + (canFix
+        ? " InkBridge can turn such direct links off on this PC. Hardly anything else uses them, and you "
+          "can undo it in the Advanced Settings. Or, on the tablet, use WiFi Direct or USB instead."
+        : " " + alternative + " The README explains how to fix it by hand."), canFix);
+}
+
+void Backend::setWifiProblem(const QString &text, bool offerFix) {
+    m_wifiProblem = text;
+    m_wifiFixOffered = offerFix;
+    emit wifiFixChanged();
+}
+
+void Backend::dismissWifiProblem() {
+    m_wifiProblemDismissed = true;
+    setWifiProblem("", false);
+}
+
+void Backend::runWifiFix(bool on) {
+    if (m_wifiFixBusy) return;
+    m_wifiFixBusy = true;
+    emit wifiFixChanged();
+
+    auto *process = new QProcess(this);
+    auto finish = [this, process, on](int exitCode) {
+        process->deleteLater();
+        m_wifiFixBusy = false;
+        if (exitCode == 0) {
+            setWifiProblem(on ? "Done. Draw a few long strokes to see whether it helped." : "", false);
+        } else if (exitCode == 126) {
+            emit wifiFixChanged(); // Password dialog closed: leave everything as it was
+        } else if (exitCode == 3) {
+            setWifiProblem("This system's WiFi service doesn't allow this change. "
+                           "On the tablet, use WiFi Direct or USB instead.", false);
+        } else {
+            setWifiProblem("The WiFi setting could not be changed. You can try again, or use WiFi Direct "
+                           "or USB on the tablet instead.", on);
+        }
+    };
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [finish](int code, QProcess::ExitStatus status) { finish(status == QProcess::NormalExit ? code : -1); });
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) finish(-1); // finished() is not emitted then
+    });
+    process->start("pkexec", {WIFI_FIX_HELPER, on ? "on" : "off"});
 }
 
 void Backend::setWifiAddress(const QString &text) {

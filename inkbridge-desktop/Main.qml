@@ -569,6 +569,52 @@ ApplicationWindow {
                     anchors.rightMargin: 48
                     spacing: 32
 
+                    // Only when home WiFi keeps losing the tablet
+                    Rectangle {
+                        visible: backend.wifiProblem !== ""
+                        Layout.fillWidth: true
+                        implicitHeight: wifiProblemLayout.implicitHeight + 40
+                        radius: 12
+                        color: Qt.rgba(1, 149/255, 0, 0.1)
+                        border.color: warningCol
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: wifiProblemLayout
+                            anchors.fill: parent
+                            anchors.margins: 20
+                            spacing: 12
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: "WiFi keeps losing the tablet while you draw"
+                                wrapMode: Text.WordWrap
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                                color: textCol
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: backend.wifiProblem
+                                wrapMode: Text.WordWrap
+                                font.pixelSize: 13
+                                lineHeight: 1.15
+                                color: textCol
+                            }
+                            ChoiceRow {
+                                theme: window
+                                enabled: !backend.wifiFixBusy
+                                opacity: enabled ? 1 : 0.5
+                                options: backend.wifiFixOffered ? ["Fix it", "Not now"] : ["Close"]
+                                currentIndex: backend.wifiFixOffered ? 0 : -1
+                                onChosen: {
+                                    if (backend.wifiFixOffered && index === 0) backend.applyWifiFix();
+                                    else backend.dismissWifiProblem();
+                                }
+                            }
+                        }
+                    }
+
                     // SECTION 2: MAP TO SCREEN
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -888,6 +934,26 @@ ApplicationWindow {
                                     font.pixelSize: 12
                                     color: subTextCol
                                     Behavior on color { ColorAnimation { duration: animDuration } }
+                                }
+
+                                RowLayout {
+                                    visible: backend.wifiFixInstalled
+                                    Layout.fillWidth: true
+                                    spacing: 20
+                                    Label {
+                                        text: "WiFi fix is on (direct links are off on this PC)"
+                                        color: textCol
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                    }
+                                    ChoiceRow {
+                                        theme: window
+                                        enabled: !backend.wifiFixBusy
+                                        opacity: enabled ? 1 : 0.5
+                                        options: ["Undo"]
+                                        onChosen: backend.undoWifiFix()
+                                    }
                                 }
 
                                 Rectangle {

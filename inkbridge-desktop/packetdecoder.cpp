@@ -60,5 +60,6 @@ void PacketDecoder::decode(const uint8_t* raw)
     event.pressure = static_cast<float>(packet.pressure) / PRESSURE_SCALE;
     event.tiltX    = packet.tiltX;
     event.tiltY    = packet.tiltY;
+    ++m_eventCount;
     if (onEvent) onEvent(event);
 }

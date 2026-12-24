@@ -25,8 +25,10 @@ static constexpr int NOT_FOUND_MS = 6000;
 static constexpr int RETRY_MS     = 1000;
 static constexpr int DEADLINE_MS  = 4000;
 static constexpr int KEEPALIVE_MS = 1000;
-// The tablet sends something at least every 100 ms, so this means it is gone.
-static constexpr int LINK_TIMEOUT_MS = 3000;
+// Going silent this soon after pen input counts as "while drawing", and twice
+// within this time is a pattern. The tablet itself sends every 100 ms.
+static constexpr int DRAWING_MS = 1500;
+static constexpr int PATTERN_MS = 3 * 60 * 1000;
 
 static QByteArray randomBytes(int count)
 {
@@ -248,7 +250,9 @@ void WifiClient::onReadyRead()
     }
     m_lastData.start();
     const QByteArray data = m_socket->readAll();
+    const unsigned before = decoder.eventCount();
     decoder.feed(data.constData(), data.size());
+    if (decoder.eventCount() != before) m_lastPen.start();
 }
 
 // Both return true once their message has arrived and is valid.
@@ -297,6 +301,7 @@ bool WifiClient::handleResult()
     m_state = State::Streaming;
     decoder.reset();
     m_lastData.start();
+    m_lastPen.invalidate();
     m_linkTimer->start(KEEPALIVE_MS);
     m_known = m_target; // Finds it again even where broadcasts are blocked
     m_queue.clear();
@@ -308,12 +313,30 @@ bool WifiClient::handleResult()
 
 void WifiClient::checkLink()
 {
-    if (m_lastData.elapsed() > LINK_TIMEOUT_MS) {
+    if (m_lastData.elapsed() > linkTimeoutMs) {
+        noteSilence();
         qDebug() << "[WiFi] Tablet went silent, reconnecting.";
         dropAndRetry();
         return;
     }
     m_socket->write("\0", 1);
+}
+
+void WifiClient::noteSilence()
+{
+    const bool drawing = m_lastPen.isValid() && m_lastPen.elapsed() - m_lastData.elapsed() < DRAWING_MS;
+    if (!drawing || isDirectAddress(m_target)) return;
+
+    if (!m_firstSilence.isValid() || m_firstSilence.hasExpired(PATTERN_MS)) {
+        m_firstSilence.start();
+        return;
+    }
+    m_firstSilence.invalidate();
+    QString name;
+    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces())
+        for (const QNetworkAddressEntry &entry : interface.addressEntries())
+            if (entry.ip() == m_socket->localAddress()) name = interface.name();
+    emit losesTabletWhileDrawing(name);
 }
 
 void WifiClient::setStatus(const QString &message)

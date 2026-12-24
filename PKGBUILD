@@ -9,7 +9,8 @@ license=('GPL-3.0-only')
 depends=('qt5-base' 'qt5-declarative' 'qt5-quickcontrols2' 'qt5-graphicaleffects' 'qt5-svg' 'libusb'
          'qt5-connectivity') # AUR
 makedepends=('cmake')
-optdepends=('bluez: Bluetooth connections')
+optdepends=('bluez: Bluetooth connections'
+            'polkit: fix WiFi cards that lose the tablet')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP') # Run updpkgsums before publishing to the AUR
 

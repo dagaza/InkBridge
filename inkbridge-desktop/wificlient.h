@@ -45,6 +45,8 @@ public:
     std::function<QList<QHostAddress>()> directAddresses; // Connect without asking
     std::function<QList<QHostAddress>()> probeAddresses;  // Ask who is there
 
+    int linkTimeoutMs = 3000; // Shortened by the tests
+
     static bool isDirectAddress(const QHostAddress &address); // On a Wi-Fi Direct network?
 
     // Password proof, see WifiHandshake.kt. Public for the tests.
@@ -57,6 +59,10 @@ signals:
     void disconnected();
     void passwordRejected(); // Not retried until start() is called again
     void statusChanged(QString message);
+    // The tablet went silent in the middle of drawing, twice within minutes, on
+    // a shared network. Typical of Wi-Fi drivers that fail to set up a direct
+    // link (TDLS), which tablets start when there is much traffic.
+    void losesTabletWhileDrawing(QString networkInterface);
 
 private:
     enum class State { Idle, Waiting, Connecting, AwaitHello, AwaitResult, Streaming };
@@ -71,6 +77,7 @@ private:
     bool handleHello();
     bool handleResult();
     void checkLink();
+    void noteSilence();
     void setStatus(const QString &message);
 
     const quint16      m_port;
@@ -101,6 +108,8 @@ private:
     QTimer       *m_deadline;  // For connecting and the handshake
     QTimer       *m_linkTimer; // Sends keep-alives and notices a dead link
     QElapsedTimer m_lastData;
+    QElapsedTimer m_lastPen;      // Invalid until the pen is used
+    QElapsedTimer m_firstSilence; // While drawing
 };
 
 #endif // WIFICLIENT_H

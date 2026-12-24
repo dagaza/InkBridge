@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ data class MainUiState(
     
     // WiFi State (WiFi Direct and home WiFi)
     val homeWifiAddress: String? = null, // Null: the dialog is about WiFi Direct
+    val wifiKeepsDropping: Boolean = false,
     val showWifiDirectDialog: Boolean = false,
     val wifiDirectSsid: String = "",
     val wifiDirectPassphrase: String = ""
@@ -140,7 +142,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeWifiDirectDialog() {
-        _uiState.update { it.copy(showWifiDirectDialog = false, statusMessage = "Ready to Connect") }
+        _uiState.update { it.copy(showWifiDirectDialog = false, wifiKeepsDropping = false, statusMessage = "Ready to Connect") }
+        recentLosses.clear()
         WifiDirectService.closeStream()
         HomeWifiService.close()
     }
@@ -155,10 +158,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val recentLosses = ArrayDeque<Long>()
+
     /** The PC went away. Keep waiting on the same network; it reconnects by itself. */
     fun wifiLost() {
+        val now = SystemClock.elapsedRealtime()
+        recentLosses.addLast(now)
+        while (now - recentLosses.first() > 3 * 60_000) recentLosses.removeFirst()
         _uiState.update {
             it.copy(
+                wifiKeepsDropping = it.homeWifiAddress != null && recentLosses.size >= 2,
                 isConnected = false,
                 showWifiDirectDialog = true,
                 statusMessage = "Connection lost. Waiting for your PC..."

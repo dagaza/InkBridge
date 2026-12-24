@@ -148,6 +148,12 @@ sudo udevadm trigger
 This happens if the Linux kernel (`cdc_acm` or `usbfs`) grabs the Android device before InkBridge does.
 * *Fix:* InkBridge includes an auto-detach feature. If this persists, click the **Reset Connection** button in the sidebar.
 
+**Home Wi-Fi drops as soon as you draw, then reconnects after about 10 seconds**
+Tablets try to set up a direct link (TDLS) to the PC when there is a lot of traffic. Some Wi-Fi drivers on Linux fail at that, for example `mt7921e` (MediaTek MT7921 and MT7922), and the tablet can't reach the PC until it gives up.
+* *Fix:* InkBridge notices this and offers a *Fix it* button, which turns TDLS off on your PC. You can undo it in the Advanced Settings.
+* *By hand:* `sudo /usr/lib/inkbridge/wifi-fix on` (and `off` to undo). This needs NetworkManager with wpa_supplicant.
+* *Without changing anything:* use Wi-Fi Direct or USB.
+
 **Stylus moves but doesn't click/draw**
 * *Fix:* Ensure you have set the "Map to Screen" option correctly in the UI. If the coordinates are out of bounds relative to the selected monitor, clicks may be rejected.
 

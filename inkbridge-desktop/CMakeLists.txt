@@ -127,6 +127,11 @@ install(FILES assets/inkbridge.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hi
 set(UDEV_RULES_DIR "lib/udev/rules.d" CACHE STRING "Where to install the udev rules")
 install(FILES assets/70-inkbridge.rules DESTINATION ${UDEV_RULES_DIR})
 
+# Run as root by the "Fix it" button. The policy names this exact path, and
+# polkit only reads /usr/share, so both assume the /usr prefix.
+install(PROGRAMS packaging/wifi-fix DESTINATION lib/inkbridge)
+install(FILES packaging/com.github.dagaza.inkbridge.policy DESTINATION share/polkit-1/actions)
+
 # Packages: cpack -G DEB, or cpack -G RPM
 set(CPACK_PACKAGE_NAME "inkbridge")
 set(CPACK_PACKAGE_CONTACT "Dan Zadobrischi <dan.zadobrischi@gmail.com>")
@@ -139,18 +144,21 @@ set(CPACK_STRIP_FILES ON)
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "qml-module-qtquick2, qml-module-qtquick-window2, qml-module-qtquick-controls2, qml-module-qtquick-templates2, qml-module-qtquick-layouts, qml-module-qtgraphicaleffects, libqt5svg5")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "bluez")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "bluez, pkexec")
 set(CPACK_DEBIAN_PACKAGE_SECTION "graphics")
-set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst")
+set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
+    "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst;${CMAKE_CURRENT_SOURCE_DIR}/packaging/prerm")
 
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-only")
 set(CPACK_RPM_PACKAGE_REQUIRES "qt5-qtquickcontrols2, qt5-qtgraphicaleffects, qt5-qtsvg")
 set(CPACK_RPM_POST_INSTALL_SCRIPT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/postinst")
+set(CPACK_RPM_PRE_UNINSTALL_SCRIPT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/prerm")
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     /usr/share/applications /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/512x512 /usr/share/icons/hicolor/512x512/apps
-    /usr/lib/udev /usr/lib/udev/rules.d)
+    /usr/lib/udev /usr/lib/udev/rules.d
+    /usr/share/polkit-1 /usr/share/polkit-1/actions)
 include(CPack)
 
 add_custom_command(TARGET InkBridge POST_BUILD

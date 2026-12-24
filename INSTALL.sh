@@ -37,6 +37,10 @@ echo "Installing the launcher..."
 install -Dm644 "$DESKTOP/assets/inkbridge.png" /usr/share/icons/hicolor/512x512/apps/inkbridge.png
 install -Dm644 "$DESKTOP/assets/inkbridge.desktop" /usr/share/applications/inkbridge.desktop
 
+install -Dm755 "$DESKTOP/packaging/wifi-fix" /usr/lib/inkbridge/wifi-fix
+install -Dm644 "$DESKTOP/packaging/com.github.dagaza.inkbridge.policy" \
+    /usr/share/polkit-1/actions/com.github.dagaza.inkbridge.policy
+
 if [ -x "$BINARY" ]; then
     echo "Installing the program..."
     install -Dm755 "$BINARY" /usr/bin/InkBridge

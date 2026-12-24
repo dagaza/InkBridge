@@ -217,6 +217,7 @@ fun DashboardScreen(
         WifiDirectCredentialsDialog(
             ssid = uiState.wifiDirectSsid,
             homeAddress = uiState.homeWifiAddress,
+            keepsDropping = uiState.wifiKeepsDropping,
             passphrase = uiState.wifiDirectPassphrase,
             onDismiss = { viewModel.closeWifiDirectDialog() }
         )
@@ -237,6 +238,7 @@ fun DashboardScreen(
 fun WifiDirectCredentialsDialog(
     ssid: String,
     homeAddress: String?, // Null for WiFi Direct
+    keepsDropping: Boolean,
     passphrase: String,
     onDismiss: () -> Unit
 ) {
@@ -267,6 +269,15 @@ fun WifiDirectCredentialsDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isDark) Color(0xFFB0BEC5) else Color(0xFF546E7A)
                 )
+
+                if (keepsDropping) {
+                    Text(
+                        text = "The connection keeps dropping. InkBridge on your PC may show the reason and a fix. You can also cancel and use WiFi Direct or USB.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isDark) Color(0xFFFFB74D) else Color(0xFFB45309)
+                    )
+                }
 
                 // SSID row
                 Column(

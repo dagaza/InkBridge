@@ -256,6 +256,33 @@ private slots:
         QTRY_VERIFY(!status.isEmpty() && status.last().first().toString().contains("Update both apps"));
     }
 
+    void noticesLosingTheTabletWhileDrawing_data() {
+        QTest::addColumn<bool>("drawing");
+        QTest::newRow("drawing") << true;
+        QTest::newRow("idle")    << false; // Out of range, tablet asleep etc.
+    }
+    void noticesLosingTheTabletWhileDrawing() {
+        QFETCH(bool, drawing);
+        FakeTablet tablet;
+        WifiClient client(tablet.serverPort());
+        useDirect(client);
+        client.linkTimeoutMs = 300;
+        QSignalSpy connectedSpy(&client, &WifiClient::connected);
+        QSignalSpy disconnectedSpy(&client, &WifiClient::disconnected);
+        QSignalSpy pattern(&client, &WifiClient::losesTabletWhileDrawing);
+        client.start(PASSWORD);
+        for (int i = 1; i <= 2; ++i) {
+            tablet.peer = nullptr;
+            QVERIFY(tablet.finishHandshake());
+            QTRY_COMPARE(connectedSpy.count(), i);
+            tablet.peer->write(drawing ? packet(1) : QByteArray(22, 127));
+            QCOMPARE(pattern.count(), 0); // Once can happen to anybody
+            QTRY_COMPARE(disconnectedSpy.count(), i);
+        }
+        QCOMPARE(pattern.count(), drawing ? 1 : 0);
+        if (drawing) QCOMPARE(pattern.first().first().toString(), QString("lo"));
+    }
+
     // Out of range: no FIN ever arrives, the data just stops.
     void noticesSilentTablet() {
         FakeTablet tablet;
