@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # Project Definition
-project(InkBridge VERSION 1.1.0 LANGUAGES CXX C)
+project(InkBridge VERSION 1.1.1 LANGUAGES CXX C)
 
 # -----------------------------------------------------------------------------
 # 1. Project Configuration & C++20 Standard
