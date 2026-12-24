@@ -119,12 +119,12 @@ sudo udevadm trigger
 
 ### Via Home Wi-Fi (Easiest Wireless):
 * Make sure the tablet and the PC are on the same network
-* Tap *Connect via Home WiFi* on the Android app. It shows a password and an address
+* Tap *Home WiFi* on the Android app. It shows a password and an address
 * Press *Connect via WiFi* on the desktop app and enter that password. It is remembered for next time
 * *Tablet not found?* The desktop app then asks for the address. Some routers, guest networks and firewalls block the automatic search; guest networks often block the connection altogether, in which case use Wi-Fi Direct.
 
 ### Via Wi-Fi Direct (Fastest Wireless):
-* Tap *Connect via WiFi Direct* on the Android app. It shows a network name and a password
+* Tap *WiFi Direct* on the Android app. It shows a network name and a password
 * Press *Connect via WiFi* on the desktop app and enter that password
 * In your PC's Wi-Fi settings, join the network (`DIRECT-IB-InkBridge-…`) with the same password
 * Drawing starts by itself, and reconnects by itself if the signal drops. The password is remembered, so next time you only need to join the network (on Android 9 and older it changes every time)
@@ -133,7 +133,7 @@ sudo udevadm trigger
 
 ### Via Bluetooth (Backup Option):
 * Pair your tablet and PC in your system Bluetooth settings
-* Tap *"Connect via Bluetooth"* in the Android app and select your PC in the discovered devices list.
+* Tap *Bluetooth* in the Android app and select your PC in the discovered devices list.
 
 
 ### Advanced Controls

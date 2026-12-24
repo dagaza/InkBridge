@@ -2,14 +2,19 @@ package com.inkbridge
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -22,8 +27,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +69,77 @@ fun DashboardScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(modifier = Modifier.fillMaxSize()) {
 
+            // ---- MAIN DASHBOARD CONTENT ----
+            // Centered where there is room, scrolls where there isn't (phones).
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(min = maxHeight)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_wordmark),
+                            contentDescription = "InkBridge Logo",
+                            modifier = Modifier.fillMaxWidth(0.4f),
+                            contentScale = ContentScale.FillWidth
+                        )
+                        Spacer(modifier = Modifier.height(28.dp))
+                        StatusLine(uiState.statusMessage)
+
+                        if (uiState.showTroubleshootingHint) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF332200)),
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            ) {
+                                Text(
+                                    text = "First time connecting? If you just checked 'Always allow', please press Connect again.",
+                                    color = Color(0xFFFFCC00),
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(44.dp))
+
+                        Column(
+                            modifier = Modifier.widthIn(max = 640.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(
+                                text = "Connect via",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                ConnectTile("USB", "Fastest response", Icons.Default.Usb, isDarkTheme, onConnectUsb)
+                                ConnectTile("Home WiFi", "Your PC stays online", Icons.Default.Home, isDarkTheme, onConnectHomeWifi)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                ConnectTile("WiFi Direct", "Works without a router", Icons.Default.Wifi, isDarkTheme, onConnectWifiDirect)
+                                ConnectTile("Bluetooth", "Backup, less responsive", Icons.Default.Bluetooth, isDarkTheme, onConnectBluetooth)
+                            }
+                        }
+                    }
+
+                    TextButton(onClick = onExit, modifier = Modifier.padding(top = 24.dp)) {
+                        Text("Exit", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+                    }
+                }
+            }
+
             // ---- TOP RIGHT CORNER BUTTONS ----
+            // After the content, which would otherwise catch their taps
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -105,86 +184,6 @@ fun DashboardScreen(
                         tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
                         modifier = Modifier.size(32.dp)
                     )
-                }
-            }
-
-            // ---- MAIN DASHBOARD CONTENT ----
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top
-            ) {
-                Spacer(modifier = Modifier.weight(2f))
-
-                Image(
-                    painter = painterResource(id = R.drawable.ic_wordmark),
-                    contentDescription = "InkBridge Logo",
-                    modifier = Modifier
-                        .fillMaxWidth(0.4f)
-                        .padding(vertical = 24.dp),
-                    contentScale = ContentScale.FillWidth
-                )
-
-                Spacer(modifier = Modifier.height(72.dp))
-                StatusCard(status = uiState.statusMessage)
-
-                if (uiState.showTroubleshootingHint) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF332200)),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    ) {
-                        Text(
-                            text = "First time connecting? If you just checked 'Always allow', please press Connect again.",
-                            color = Color(0xFFFFCC00),
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(48.dp))
-
-                // Two rows, so that everything fits on small tablets as well
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        GradientConnectButton(
-                            text = "Connect via USB",
-                            icon = Icons.Default.Usb,
-                            onClick = { onConnectUsb() }
-                        )
-                        GradientConnectButton(
-                            text = "Connect via Home WiFi",
-                            icon = Icons.Default.Home,
-                            onClick = { onConnectHomeWifi() }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        GradientConnectButton(
-                            text = "Connect via WiFi Direct",
-                            icon = Icons.Default.Wifi,
-                            onClick = { onConnectWifiDirect() }
-                        )
-                        GradientConnectButton(
-                            text = "Connect via Bluetooth",
-                            icon = Icons.Default.Bluetooth,
-                            onClick = { onConnectBluetooth() }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                OutlinedButton(
-                    onClick = { onExit() },
-                    modifier = Modifier.widthIn(min = 200.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFCF6679)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCF6679).copy(alpha = 0.5f))
-                ) {
-                    Text("Exit Application")
                 }
             }
         }
@@ -346,50 +345,66 @@ fun WifiDirectCredentialsDialog(
     )
 }
 
+/** The wordmark's gradient. Darker on light backgrounds, where cyan is hard to see. */
+private fun wordmarkColors(isDark: Boolean) =
+    if (isDark) listOf(Color(0xFF00FBFF), Color(0xFF3D7BFF)) else listOf(Color(0xFF0097C4), Color(0xFF3D4DFF))
+
+/** One way to connect. Takes half of the row it is in. */
 @Composable
-fun GradientConnectButton(
-    text: String,
+private fun RowScope.ConnectTile(
+    title: String,
+    description: String,
     icon: ImageVector,
+    isDark: Boolean,
     onClick: () -> Unit
 ) {
-    val gradientBrush = Brush.radialGradient(
-        colors = listOf(
-            Color(0xFF02FAFF), // Cyan
-            Color(0xFF6801FF)  // Purple
-        ),
-        radius = 800f
-    )
+    val colors = wordmarkColors(isDark)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, label = "tile scale")
+    val outline by animateFloatAsState(if (pressed) 1f else 0.45f, label = "tile outline")
 
-    Button(
+    Surface(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-        contentPadding = PaddingValues(),
-        shape = RoundedCornerShape(12.dp),
+        interactionSource = interaction,
+        shape = RoundedCornerShape(18.dp),
+        color = if (isDark) Color(0xFF191C22) else Color.White,
+        border = BorderStroke(1.dp, Brush.linearGradient(colors.map { it.copy(alpha = outline) })),
         modifier = Modifier
-            .width(280.dp)
-            .height(56.dp)
+            .weight(1f)
+            .scale(scale)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(gradientBrush),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = null, // The title says it
+                modifier = Modifier
+                    .size(30.dp)
+                    // Fills the icon's shape with the gradient
+                    .graphicsLayer(alpha = 0.99f)
+                    .drawWithCache {
+                        val gradient = Brush.linearGradient(colors)
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(gradient, blendMode = BlendMode.SrcAtop)
+                        }
+                    }
+            )
+            Spacer(modifier = Modifier.width(18.dp))
+            Column {
                 Text(
-                    text = text,
-                    color = Color.White,
+                    text = title,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                 )
             }
         }
@@ -397,23 +412,14 @@ fun GradientConnectButton(
 }
 
 @Composable
-fun StatusCard(status: String) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(32.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.Cable, null, tint = Color.Gray, modifier = Modifier.size(40.dp))
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text("Status", style = MaterialTheme.typography.labelMedium)
-                Text(status, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
+private fun StatusLine(status: String) {
+    Text(
+        text = status,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(max = 560.dp)
+    )
 }
 
 @Composable
