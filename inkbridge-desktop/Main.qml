@@ -498,34 +498,23 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 12
                     
-                    // New Support Button
-                    Button {
-                        id: supportBtn
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 36
-                        text: "Help & Support"
-                        
-                        contentItem: RowLayout {
-                            spacing: 8
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: "Help & Support"
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                                color: supportBtn.hovered ? accentCol : subTextCol
-                                Behavior on color { ColorAnimation { duration: 150 } }
-                            }
-                            Item { Layout.fillWidth: true }
+                        spacing: 0
+
+                        FooterButton {
+                            theme: window
+                            Layout.fillWidth: true
+                            text: "Help & Support"
+                            onClicked: onboarding.visible = true
                         }
-                        
-                        background: Rectangle {
-                            color: supportBtn.down ? btnDownCol : (supportBtn.hovered ? btnHoverCol : "transparent")
-                            radius: 8
-                            border.color: supportBtn.hovered ? Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.3) : "transparent"
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                        FooterButton {
+                            theme: window
+                            Layout.fillWidth: true
+                            text: "♥ Support development"
+                            // The page lists every way to do so, also ones added later
+                            onClicked: Qt.openUrlExternally("https://github.com/dagaza/InkBridge#-support-inkbridge")
                         }
-                        
-                        onClicked: onboarding.visible = true
                     }
 
                     Rectangle {

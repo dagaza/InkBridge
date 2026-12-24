@@ -5,6 +5,7 @@
         <file>assets/inkbridge_wordmark.svg</file>
         <file>OnboardingTutorial.qml</file>
         <file>ChoiceRow.qml</file>
+        <file>FooterButton.qml</file>
         <file>PressureCurveEditor.qml</file>
         <file>Main.qml</file>
     </qresource>
