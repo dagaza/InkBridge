@@ -8,12 +8,26 @@
 #include "constants.h"
 #include "accessory.h"
 #include "pressuretranslator.h"
-#include "backend.h"
+#include "debugflag.h"
 
 using namespace std::chrono;
 
 const int ACTION_HOVER_ENTER = 9;
 const int ACTION_HOVER_EXIT  = 10;
+
+// Hovering or idle: drop out of proximity quickly, since a finger never sends
+// a hover-exit and a lingering tool can hold on to the cursor.
+static constexpr int64_t HOVER_TIMEOUT_MS = 150;
+
+// Touching: Android sends nothing while the pen is held still, so silence is
+// normal and only missing heartbeats mean the link is gone. Must stay well
+// above the heartbeat interval (100 ms; 500 ms over USB in older app versions).
+static constexpr int64_t STREAM_TIMEOUT_MS = 1500;
+
+static int64_t nowNs() {
+    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+}
+static int64_t msSince(int64_t ns) { return (nowNs() - ns) / 1'000'000; }
 
 VirtualStylus::VirtualStylus(DisplayScreenTranslator * displayScreenTranslator,
                              PressureTranslator * pressureTranslator,
@@ -23,9 +37,9 @@ VirtualStylus::VirtualStylus(DisplayScreenTranslator * displayScreenTranslator,
     this->pressureTranslator      = pressureTranslator;
     this->inputWidth              = 32767;
     this->inputHeight             = 32767;
-    this->isPenActive             = false;
 
-    m_lastEventTime   = steady_clock::now().time_since_epoch().count();
+    m_lastEventTime   = nowNs();
+    m_lastAliveTime   = nowNs();
     m_watchdogRunning = true;
     m_watchdogThread  = std::thread(&VirtualStylus::watchdogLoop, this);
 }
@@ -99,41 +113,42 @@ void VirtualStylus::watchdogLoop() {
     while (m_watchdogRunning) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
-        int64_t last    = m_lastEventTime.load();
-        int64_t now     = steady_clock::now().time_since_epoch().count();
-        int64_t diff_ms = duration_cast<milliseconds>(nanoseconds(now - last)).count();
-
-        if (diff_ms > 150) {
-            performWatchdogReset();
-        }
+        performWatchdogReset();
     }
 }
 
+bool VirtualStylus::watchdogExpired() const {
+    if (m_isTouching) return msSince(m_lastAliveTime) > STREAM_TIMEOUT_MS;
+    return msSince(m_lastEventTime) > HOVER_TIMEOUT_MS;
+}
+
 void VirtualStylus::performWatchdogReset() {
+    // Checked under the lock so an event being handled right now always wins.
     std::lock_guard<std::mutex> lock(m_mutex);
+    if (!isPenActive || !watchdogExpired()) return;
 
-    // Re-check the timestamp now that we hold the lock. If the main thread
-    // processed an event between our check above and here, the diff will be
-    // small and we bail — this closes the race condition.
-    int64_t last    = m_lastEventTime.load();
-    int64_t now     = steady_clock::now().time_since_epoch().count();
-    int64_t diff_ms = duration_cast<milliseconds>(nanoseconds(now - last)).count();
-    if (diff_ms <= 150) return;
+    if (InkBridge::debugMode) qDebug() << "WATCHDOG: Stream silent, forcing stylus lift.";
+    liftPenLocked();
+}
 
-    if (!isPenActive) return;
-
-    if(Backend::isDebugMode) qDebug() << "WATCHDOG: Stream silent, forcing stylus lift.";
-
-    Error * err = new Error();
-
-    // Use the shared helper so the watchdog reset produces the same
-    // kernel-valid proximity-out sequence as a normal tool swap.
-    sendProximityOut(err);
-
+void VirtualStylus::liftPenLocked() {
+    if (m_activeTool != -1) {
+        // Same kernel-valid proximity-out sequence as a normal tool swap.
+        Error err{};
+        sendProximityOut(&err);
+    }
     isPenActive  = false;
+    m_isTouching = false;
     m_activeTool = -1;
+}
 
-    delete err;
+void VirtualStylus::releasePen() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    liftPenLocked();
+}
+
+void VirtualStylus::noteStreamAlive() {
+    m_lastAliveTime = nowNs();
 }
 
 void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEventData){
@@ -142,7 +157,8 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
 
     // Timestamp is updated inside the lock so the watchdog's re-check
     // (which also runs under the lock) always sees the current value.
-    m_lastEventTime = steady_clock::now().time_since_epoch().count();
+    m_lastEventTime = nowNs();
+    m_lastAliveTime = m_lastEventTime.load();
 
     Error * err = new Error();
     uint64_t epoch = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
@@ -209,7 +225,8 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
             }
         }
 
-        isPenActive = true;
+        isPenActive  = true;
+        m_isTouching = isTouching;
 
         // -------------------------------------------------------------------
         // 3. COORDINATE LOGIC (UNMODIFIED)
@@ -220,6 +237,7 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
             double calcX, calcY;
             double maxInputX, maxInputY;
             if (this->swapAxis) {
+                // (x, y) -> (y, -x). Tilt is rotated the same way below.
                 calcX     = accessoryEventData->y;
                 calcY     = inputWidth - accessoryEventData->x;
                 maxInputX = inputHeight;
@@ -269,8 +287,15 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
             send_uinput_event(fd, ET_ABSOLUTE, EC_ABSOLUTE_PRESSURE, 0, err);
         }
 
-        send_uinput_event(fd, ET_ABSOLUTE, ABS_TILT_X, accessoryEventData->tiltX, err);
-        send_uinput_event(fd, ET_ABSOLUTE, ABS_TILT_Y, accessoryEventData->tiltY, err);
+        int tiltX = accessoryEventData->tiltX;
+        int tiltY = accessoryEventData->tiltY;
+        if (this->swapAxis) {
+            const int rotatedX = tiltY;
+            tiltY = -tiltX;
+            tiltX = rotatedX;
+        }
+        send_uinput_event(fd, ET_ABSOLUTE, ABS_TILT_X, tiltX, err);
+        send_uinput_event(fd, ET_ABSOLUTE, ABS_TILT_Y, tiltY, err);
 
     } else {
         // -------------------------------------------------------------------
@@ -279,12 +304,7 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
         // Use the shared proximity-out helper for the same clean sequence
         // the kernel expects — identical to Phase 1 of a tool swap.
         // -------------------------------------------------------------------
-        if (m_activeTool != -1) {
-            sendProximityOut(err);
-        }
-
-        isPenActive  = false;
-        m_activeTool = -1;
+        liftPenLocked();
 
         // sendProximityOut already committed a sync. The unconditional sync
         // at the bottom will fire with no pending events — the kernel treats
@@ -321,14 +341,22 @@ void VirtualStylus::destroyStylus(){
 }
 
 void VirtualStylus::setTargetScreen(QRect geometry) {
+    std::lock_guard<std::mutex> lock(m_mutex);
     this->targetScreenGeometry = geometry;
 }
 
 void VirtualStylus::setTotalDesktopGeometry(QRect geometry) {
+    std::lock_guard<std::mutex> lock(m_mutex);
     this->totalDesktopGeometry = geometry;
 }
 
 void VirtualStylus::setInputResolution(int width, int height) {
+    std::lock_guard<std::mutex> lock(m_mutex);
     this->inputWidth  = width;
     this->inputHeight = height;
+}
+
+void VirtualStylus::setSwapAxis(bool swap) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    this->swapAxis = swap;
 }

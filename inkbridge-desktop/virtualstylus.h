@@ -29,15 +29,22 @@ public:
     void initializeStylus();
     void destroyStylus();
 
+    // Called for idle heartbeats: the tablet is still there, but the pen has
+    // not moved. Keeps a motionless stroke from being treated as a dead link.
+    void noteStreamAlive();
+
+    // Lift the pen immediately. Called whenever a connection ends.
+    void releasePen();
+
     // --- GEOMETRY SETTERS ---
     void setTargetScreen(QRect geometry);
     void setTotalDesktopGeometry(QRect geometry);
     void setInputResolution(int width, int height);
-
-    bool swapAxis = false;
+    void setSwapAxis(bool swap);
 
 private:
-    int fd;
+    int  fd       = -1;
+    bool swapAxis = false; // Protected by m_mutex
 
     // --- THREADING & WATCHDOG ---
     // We use a mutex to ensure the 'Watchdog Thread' and 'USB Thread'
@@ -45,13 +52,17 @@ private:
     std::mutex            m_mutex;
     std::thread           m_watchdogThread;
     std::atomic<bool>     m_watchdogRunning;
-    std::atomic<int64_t>  m_lastEventTime; // Stores time in nanoseconds
+    std::atomic<int64_t>  m_lastEventTime; // Last pen event, in nanoseconds
+    std::atomic<int64_t>  m_lastAliveTime; // Last pen event or heartbeat
 
     bool isPenActive = false; // Protected by m_mutex
+    bool m_isTouching = false; // Nib is on the surface; protected by m_mutex
     int  m_activeTool = -1;   // -1 = None, 1 = Pen, 2 = Eraser; protected by m_mutex
 
     void watchdogLoop();         // Background loop checking for timeouts
     void performWatchdogReset(); // Logic to force-lift the pen on timeout
+    bool watchdogExpired() const;
+    void liftPenLocked();        // Must be called with m_mutex held
 
     // --- TOOL SWAP HELPERS ---
     // These implement the kernel-mandated three-phase proximity protocol.

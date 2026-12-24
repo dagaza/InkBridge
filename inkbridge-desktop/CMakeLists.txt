@@ -17,20 +17,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # -----------------------------------------------------------------------------
 # 2. Dependencies (Qt Quick + LibUSB + Network)
 # -----------------------------------------------------------------------------
-# UPDATED: Added 'Network' component to both Qt6 and Qt5 blocks
-find_package(Qt6 COMPONENTS Quick Qml Core Gui Svg Widgets Network Bluetooth QUIET)
-
-if(Qt6_FOUND)
-    message(STATUS "Building with Qt 6 (${Qt6_VERSION})")
-    # UPDATED: Added Qt6::Network
-    set(QT_LIBS Qt6::Quick Qt6::Qml Qt6::Core Qt6::Gui Qt6::Svg Qt6::Widgets Qt6::Network Qt6::Bluetooth)
-else()
-    message(STATUS "Qt 6 not found, falling back to Qt 5...")
-    # UPDATED: Added Network component
-    find_package(Qt5 COMPONENTS Quick Qml Core Gui Svg Widgets Network Bluetooth REQUIRED)
-    # UPDATED: Added Qt5::Network
-    set(QT_LIBS Qt5::Quick Qt5::Qml Qt5::Core Qt5::Gui Qt5::Svg Qt5::Widgets Qt5::Network Qt5::Bluetooth)
-endif()
+# Main.qml uses QtGraphicalEffects, which was removed in Qt 6, so a Qt 6 build
+# compiles but cannot load its UI. Stay on Qt 5 until the QML is ported.
+set(QT_MAJOR 5)
+find_package(Qt5 COMPONENTS Quick Qml Core Gui Svg Widgets Network Bluetooth REQUIRED)
+set(QT_LIBS Qt5::Quick Qt5::Qml Qt5::Core Qt5::Gui Qt5::Svg Qt5::Widgets Qt5::Network Qt5::Bluetooth)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBUSB REQUIRED libusb-1.0)
@@ -56,6 +47,9 @@ set(PROJECT_SOURCES
     # Logic (Preserved from Phase 3/4)
     accessory.cpp
     accessory.h
+    packetdecoder.cpp
+    packetdecoder.h
+    debugflag.h
     linux-adk.cpp
     linux-adk.h
     virtualstylus.cpp
@@ -112,6 +106,12 @@ endif()
 # -----------------------------------------------------------------------------
 # 6. Installation & Deployment
 # -----------------------------------------------------------------------------
+# Tests: cmake -DBUILD_TESTING=ON, then ctest
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
+
 include(GNUInstallDirs)
 
 install(TARGETS InkBridge
@@ -123,11 +123,6 @@ install(TARGETS InkBridge
 install(FILES resources/io.github.androidvirtualpen.virtualpen.desktop DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications/)
 install(FILES resources/io.github.androidvirtualpen.virtualpen.svg DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps/)
 install(FILES resources/io.github.androidvirtualpen.virtualpen.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo/)
-
-# Deployment helper for Qt6
-if(Qt6_FOUND)
-    qt_finalize_executable(InkBridge)
-endif()
 
 add_custom_command(TARGET InkBridge POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

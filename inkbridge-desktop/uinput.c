@@ -81,9 +81,12 @@ void init_stylus(int fd, const char* name, Error* err)
     OK_OR_ABORT(err);
     setup_abs(fd, ABS_PRESSURE, 0, ABS_MAX_VAL, 12, err);
     OK_OR_ABORT(err);
-    setup_abs(fd, ABS_TILT_X, -90, 90, 12, err);
+    // Tilt values are degrees, but the kernel defines the resolution of
+    // rotational axes in units per *radian*: 180 / pi = 57. libinput divides
+    // by this, so a wrong value scales every tilt angle.
+    setup_abs(fd, ABS_TILT_X, -90, 90, 57, err);
     OK_OR_ABORT(err);
-    setup_abs(fd, ABS_TILT_Y, -90, 90, 12, err);
+    setup_abs(fd, ABS_TILT_Y, -90, 90, 57, err);
     OK_OR_ABORT(err);
 
     setup(fd, name, err);

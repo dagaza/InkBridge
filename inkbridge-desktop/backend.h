@@ -20,6 +20,7 @@
 #include "displayscreentranslator.h"
 #include "pressuretranslator.h"
 #include "bluetoothserver.h"
+#include "packetdecoder.h"
 
 class Backend : public QObject
 {
@@ -37,7 +38,6 @@ class Backend : public QObject
 
 
 public:
-    static bool isDebugMode;
     explicit Backend(QObject *parent = nullptr);
     ~Backend();
 
@@ -107,8 +107,10 @@ private:
     bool m_swapAxis;
 
     void updateStatus(QString msg, bool connected);
-    void handleWifiDirectData(QByteArray data);
-    void handleBluetoothData(QByteArray data);
+
+    // One decoder per wireless transport; each keeps its own partial packet.
+    PacketDecoder m_wifiDecoder;
+    PacketDecoder m_bluetoothDecoder;
 
     // --- NEW: Auto-Connect Private Members ---
     std::atomic<bool> m_autoScanRunning;

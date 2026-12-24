@@ -2,8 +2,8 @@
 #include "linux-adk.h"
 #include <libusb-1.0/libusb.h>
 #include <iostream> // For std::cout if needed, though qDebug is preferred for Qt
-#include "protocol.h"  // For PenPacket struct
-#include "accessory.h" // For AccessoryEventData struct
+#include "accessory.h"
+#include "debugflag.h"
 // AOA Protocol Constants
 #define AOA_GET_PROTOCOL    51
 #define AOA_SEND_STRING     52
@@ -12,8 +12,6 @@
 // Request Types
 #define AOA_READ_TYPE   (LIBUSB_ENDPOINT_IN  | LIBUSB_REQUEST_TYPE_VENDOR | LIBUSB_RECIPIENT_DEVICE)
 #define AOA_WRITE_TYPE  (LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_VENDOR | LIBUSB_RECIPIENT_DEVICE)
-
-bool Backend::isDebugMode = false;
 
 Backend::Backend(QObject *parent) 
     : QObject(parent)
@@ -29,20 +27,26 @@ Backend::Backend(QObject *parent)
     m_displayTranslator = new DisplayScreenTranslator();
     m_pressureTranslator = new PressureTranslator();
     m_stylus = new VirtualStylus(m_displayTranslator, m_pressureTranslator);
-    
-    
+
+    for (PacketDecoder *decoder : {&m_wifiDecoder, &m_bluetoothDecoder}) {
+        decoder->onEvent     = [this](AccessoryEventData &e) { m_stylus->handleAccessoryEventData(&e); };
+        decoder->onHeartbeat = [this] { m_stylus->noteStreamAlive(); };
+    }
+
     m_wifiDirectServer = new WifiDirectServer(this);
 
     connect(m_wifiDirectServer, &WifiDirectServer::clientConnected,
             this, [this](QString ip) {
+        m_wifiDecoder.reset();
         updateStatus("Connected via WiFi Direct (" + ip + ")", true);
     });
     connect(m_wifiDirectServer, &WifiDirectServer::clientDisconnected,
             this, [this]() {
+        m_stylus->releasePen();
         updateStatus("WiFi Direct: Waiting for tablet...", false);
     });
     connect(m_wifiDirectServer, &WifiDirectServer::dataReceived,
-            this, &Backend::handleWifiDirectData);
+            this, [this](const QByteArray &data) { m_wifiDecoder.feed(data.constData(), data.size()); });
     connect(m_wifiDirectServer, &WifiDirectServer::serverError,
             this, [this](QString msg) {
         updateStatus("WiFi Direct Error: " + msg, false);
@@ -62,6 +66,7 @@ Backend::Backend(QObject *parent)
 
     connect(m_bluetoothServer, &BluetoothServer::clientConnected,
             this, [this](QString address) {
+        m_bluetoothDecoder.reset();
         qDebug() << "[BT] Client connected from" << address;
         updateStatus("Connected via Bluetooth (" + address + ")", true);
     });
@@ -69,11 +74,12 @@ Backend::Backend(QObject *parent)
     connect(m_bluetoothServer, &BluetoothServer::clientDisconnected,
             this, [this]() {
         qDebug() << "[BT] Client disconnected";
+        m_stylus->releasePen();
         updateStatus("Bluetooth Listening...", false);
     });
 
     connect(m_bluetoothServer, &BluetoothServer::dataReceived,
-            this, &Backend::handleBluetoothData);
+            this, [this](const QByteArray &data) { m_bluetoothDecoder.feed(data.constData(), data.size()); });
 
     connect(m_bluetoothServer, &BluetoothServer::serverError,
             this, [this](QString msg) {
@@ -87,9 +93,6 @@ Backend::Backend(QObject *parent)
 
     // OPTIONAL: Start scanning immediately on launch
     startAutoConnect(); 
-
-    // FORCE DEBUG ON
-    Backend::isDebugMode = false; // <--- Add
 }
 
 Backend::~Backend() {
@@ -259,7 +262,7 @@ void Backend::setMinPressure(int value) {
 
 void Backend::setSwapAxis(bool swap) {
     m_swapAxis = swap;
-    m_stylus->swapAxis = swap;
+    m_stylus->setSwapAxis(swap);
     emit settingsChanged();
 }
 
@@ -275,6 +278,7 @@ void Backend::toggleWifiDirect() {
         }
     } else {
         m_wifiDirectServer->stopServer();
+        m_stylus->releasePen();
         updateStatus("WiFi Direct Stopped", false);
     }
 
@@ -294,83 +298,15 @@ void Backend::toggleBluetooth() {
         }
     } else {
         m_bluetoothServer->stopServer();
+        m_stylus->releasePen();
         updateStatus("Bluetooth Stopped", false);
     }
 
     emit bluetoothStatusChanged();
 }
 
-void Backend::handleWifiDirectData(QByteArray data) {
-    if (data.isEmpty() || !m_stylus) return;
-
-    if (Backend::isDebugMode) {
-        qDebug() << "[P2P] Received" << data.size() << "bytes";
-    }
-
-    const int packetSize = sizeof(PenPacket);
-    int offset = 0;
-
-    while (offset + packetSize <= data.size()) {
-        const PenPacket *packet =
-            reinterpret_cast<const PenPacket *>(data.constData() + offset);
-
-        AccessoryEventData eventData;
-        eventData.toolType = packet->toolType;
-        eventData.action   = packet->action;
-        eventData.x        = packet->x;
-        eventData.y        = packet->y;
-        eventData.pressure = static_cast<float>(packet->pressure) / 4096.0f;
-        eventData.tiltX    = packet->tiltX;
-        eventData.tiltY    = packet->tiltY;
-
-        m_stylus->handleAccessoryEventData(&eventData);
-        offset += packetSize;
-    }
-}
-
-void Backend::handleBluetoothData(QByteArray data) {
-    if (data.isEmpty() || !m_stylus) return;
-
-    if (Backend::isDebugMode) {
-        qDebug() << "[BT] Received" << data.size() << "bytes";
-    }
-
-    const int packetSize = sizeof(PenPacket);
-    int offset = 0;
-
-    while (offset + packetSize <= data.size()) {
-        const PenPacket *packet =
-            reinterpret_cast<const PenPacket *>(data.constData() + offset);
-
-        // Ignore heartbeat packets (all bytes == 127).
-        // The Android client sends these during idle to keep the connection alive.
-        bool isHeartbeat = true;
-        const uint8_t *raw = reinterpret_cast<const uint8_t *>(packet);
-        for (int i = 0; i < packetSize; ++i) {
-            if (raw[i] != 127) { isHeartbeat = false; break; }
-        }
-        if (isHeartbeat) { offset += packetSize; continue; }
-
-        AccessoryEventData eventData;
-        eventData.toolType = packet->toolType;
-        eventData.action   = packet->action;
-        eventData.x        = packet->x;
-        eventData.y        = packet->y;
-        eventData.pressure = static_cast<float>(packet->pressure) / 4096.0f;
-        eventData.tiltX    = packet->tiltX;
-        eventData.tiltY    = packet->tiltY;
-
-        m_stylus->handleAccessoryEventData(&eventData);
-
-        offset += packetSize;
-    }
-
-    // Partial packet at end of buffer is dropped — acceptable for the same
-    // reason as in handleWifiData(): the next event arrives in < 8ms.
-}
-
 void Backend::toggleDebug(bool enable) {
-    Backend::isDebugMode = enable;
+    InkBridge::debugMode = enable;
     qDebug() << "Debug Mode:" << enable;
 }
 

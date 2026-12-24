@@ -1,8 +1,8 @@
 #include "accessory.h"
 #include "linux-adk.h"
-#include "protocol.h"
+#include "packetdecoder.h"
 #include "virtualstylus.h"
-#include "backend.h"
+#include "debugflag.h"
 
 #include <iostream>
 #include <vector>
@@ -18,26 +18,6 @@ namespace InkBridge {
 
 #define AOA_ACCESSORY_INTERFACE 0
 #define AOA_ACCESSORY_EP_IN     0x81
-
-// ----------------------------------------------------------------------------
-// Helper: Extract Data
-// ----------------------------------------------------------------------------
-static void fillEventData(AccessoryEventData& data, const PenPacket* packet) {
-    data.toolType = packet->toolType;
-    data.action = packet->action;
-    data.x = packet->x;
-    data.y = packet->y;
-    // Pressure is encoded as (event.pressure * 4096) on Android.
-    // Dividing by 4096.0f restores the original 0.0-1.0 float range.
-    // The previous value of 1000.0f was mismatched, causing values above
-    // 1.0 that PressureTranslator would clamp, squashing most of the
-    // pressure range to maximum.
-    data.pressure = static_cast<float>(packet->pressure) / 4096.0f;
-    
-    // --- NEW: Copy Tilt Data ---
-    data.tiltX = packet->tiltX;
-    data.tiltY = packet->tiltY;
-}
 
 // ----------------------------------------------------------------------------
 // Main Capture Loop
@@ -61,7 +41,21 @@ void accessory_main(InkBridge::UsbConnection* conn, VirtualStylus* virtualStylus
     }
 
     cout << "Accessory interface claimed. Starting capture loop..." << endl;
-    AccessoryEventData eventData;
+
+    PacketDecoder decoder;
+    decoder.onHeartbeat = [virtualStylus] { virtualStylus->noteStreamAlive(); };
+    decoder.onEvent = [&](AccessoryEventData& eventData) {
+        // Only print when the action or tool changes, not on every move.
+        if (InkBridge::debugMode &&
+            (eventData.action != lastAction || eventData.toolType != lastTool)) {
+            qDebug() << "--- STATE CHANGE ---"
+                     << "Action:" << eventData.action
+                     << "Tool:" << eventData.toolType;
+            lastAction = eventData.action;
+            lastTool = eventData.toolType;
+        }
+        virtualStylus->handleAccessoryEventData(&eventData);
+    };
 
     while (!InkBridge::stop_acc) {
         ret = libusb_bulk_transfer(conn->getHandle(),
@@ -83,30 +77,11 @@ void accessory_main(InkBridge::UsbConnection* conn, VirtualStylus* virtualStylus
 
         if (transferred == 0) continue;
 
-        int processed = 0;
-        while (processed + (int)sizeof(PenPacket) <= transferred) {
-            const PenPacket* packet = reinterpret_cast<const PenPacket*>(acc_buf + processed);
-            
-            fillEventData(eventData, packet);
-
-            // --- THE UPDATED DEBUGGER: STATE CHANGE ONLY ---
-            if (Backend::isDebugMode) {
-                // Only print if Action or ToolType changes (ignores coordinate/pressure jitter)
-                if (eventData.action != lastAction || eventData.toolType != lastTool) {
-                    qDebug() << "--- STATE CHANGE ---"
-                             << "Action:" << eventData.action 
-                             << "Tool:" << eventData.toolType;
-                    
-                    lastAction = eventData.action;
-                    lastTool = eventData.toolType;
-                }
-            }
-            // -----------------------------------------------
-
-            virtualStylus->handleAccessoryEventData(&eventData);
-            processed += sizeof(PenPacket);
-        }
+        decoder.feed(acc_buf, static_cast<size_t>(transferred));
     }
+
+    // Never leave a stroke stuck down when the cable is pulled mid-stroke.
+    virtualStylus->releasePen();
     cout << "Capture loop finished." << endl;
 }
 
