@@ -69,13 +69,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build this checkout with the PKGBUILD
         run: |
-          pacman -Syu --noconfirm base-devel git cmake qt5-base qt5-declarative \
+          pacman -Syu --noconfirm base-devel cmake qt5-base qt5-declarative \
             qt5-quickcontrols2 qt5-graphicaleffects qt5-svg bluez-libs libusb
           useradd -m builder
 
-          # Qt 5 Bluetooth is only in the AUR
-          su builder -c "git clone --depth 1 https://aur.archlinux.org/qt5-connectivity.git ~/qtc && cd ~/qtc && MAKEFLAGS=-j$(nproc) makepkg --noconfirm --nocheck"
-          pacman -U --noconfirm /home/builder/qtc/qt5-connectivity-5*.pkg.tar.zst
+          # Qt 5 Bluetooth is only in the AUR now, and its source server refuses
+          # GitHub's machines. This is the last package Arch itself published.
+          pacman -U --noconfirm "https://archive.archlinux.org/packages/q/qt5-connectivity/qt5-connectivity-5.15.18%2Bkde%2Br1-1-x86_64.pkg.tar.zst"
 
           # makepkg uses a local file over the download, so test this commit
           # rather than the last released tag.
