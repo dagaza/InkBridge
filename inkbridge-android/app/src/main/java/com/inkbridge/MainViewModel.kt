@@ -49,6 +49,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showTroubleshootingHint = false, statusMessage = "Opening Connection...") }
         viewModelScope.launch(Dispatchers.IO) {
             UsbStreamService.closeStream()
+            // The cable may be plugged in while still waiting for a Wi-Fi connection.
+            WifiDirectService.closeStream()
+            _uiState.update { it.copy(showWifiDirectDialog = false) }
             val success = UsbStreamService.connect(usbManager, accessory, context)
             withContext(Dispatchers.Main) {
                 if (success) {
@@ -128,6 +131,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 showWifiDirectDialog = false, 
                 statusMessage = "Connected via WiFi Direct"
             ) 
+        }
+    }
+
+    /** The PC went away. Keep waiting on the same network; it reconnects by itself. */
+    fun wifiDirectLost() {
+        _uiState.update {
+            it.copy(
+                isConnected = false,
+                showWifiDirectDialog = true,
+                statusMessage = "Connection lost. Waiting for your PC..."
+            )
         }
     }
 

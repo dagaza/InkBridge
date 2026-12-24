@@ -5,62 +5,54 @@ import android.content.Context
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pManager
 import android.net.wifi.p2p.WifiP2pManager.ActionListener
-import android.net.wifi.p2p.WifiP2pManager.GroupInfoListener
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
-import java.io.BufferedOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.InetAddress
-import java.net.Socket
+import kotlin.concurrent.thread
 
+/**
+ * Creates a Wi-Fi Direct network and waits on it for the desktop app.
+ *
+ * The PC joins the network and connects to the tablet, so nothing has to be
+ * opened in the PC's firewall. See [WifiPenServer] for the connection itself.
+ */
 object WifiDirectService {
 
-    private const val TAG                = "InkBridgeP2P"
-    private const val DATA_PORT          = 4545
-    private const val BEACON_PORT        = 4547
-    private const val BEACON_PREFIX      = "INKBRIDGE_P2P:"
-    private const val P2P_SUBNET         = "192.168.49"
-    private const val PACKET_SIZE        = 22
-    private const val OUTPUT_BUFFER_SIZE = PACKET_SIZE * 16
+    private const val TAG = "InkBridgeP2P"
+    private const val DATA_PORT = 4545
 
-    private var socket: Socket? = null
-    private var workerThread: Thread? = null
-    
-    // Using the zero-allocation circular buffer
-    private val ringBuffer = PacketRingBuffer(PacketRingBuffer.DEFAULT_CAPACITY)
-    
-    @Volatile private var isStreamOpen = false
-    private var currentListener: TouchListener? = null
+    /** Android always gives the owner of a Wi-Fi Direct group this address. */
+    private const val TABLET_ADDRESS = "192.168.49.1"
+
     private var p2pManager: WifiP2pManager? = null
     private var p2pChannel: WifiP2pManager.Channel? = null
-    private var beaconThread: Thread? = null
 
-    private var appContext: Context? = null
+    @Volatile private var server: WifiPenServer? = null
+    @Volatile private var currentListener: TouchListener? = null
 
-    // --- Callbacks ---
+    // Every start and close gets a new number, so that late callbacks from an
+    // attempt the user has since cancelled can tell that they are stale.
+    @Volatile private var attempt = 0
+
+    // --- Callbacks (may arrive on any thread) ---
     var onStatusChanged: ((String) -> Unit)? = null
     var onConnected: (() -> Unit)? = null
+    var onDisconnected: (() -> Unit)? = null
     var onError: ((String) -> Unit)? = null
     var onCredentialsReady: ((ssid: String, passphrase: String) -> Unit)? = null
-
-    // ---------------------------------------------------------------------------
-    // Public API
-    // ---------------------------------------------------------------------------
 
     fun init(context: Context) {
         p2pManager = context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
         p2pChannel = p2pManager?.initialize(context, context.mainLooper, null)
     }
 
-    @SuppressLint("MissingPermission")
     fun createGroupAndConnect(context: Context) {
-        appContext = context.applicationContext
+        val appContext = context.applicationContext
         val manager = p2pManager ?: run {
             onError?.invoke("WiFi Direct not available on this device.")
             return
@@ -70,22 +62,16 @@ object WifiDirectService {
             return
         }
 
-        onStatusChanged?.invoke("WiFi Direct: Creating P2P group...")
+        val id = nextAttempt()
+        stopServer()
+        onStatusChanged?.invoke("WiFi Direct: Creating network...")
 
+        // A group left over from an earlier run would block the new one.
+        val createGroup = { if (id == attempt) startGroup(appContext, manager, channel, id) }
         manager.removeGroup(channel, object : ActionListener {
-            override fun onSuccess()            { startGroup(manager, channel) }
-            override fun onFailure(reason: Int) { startGroup(manager, channel) }
+            override fun onSuccess() = createGroup()
+            override fun onFailure(reason: Int) = createGroup()
         })
-    }
-
-    fun userConfirmedDesktopConnected() {
-        beaconThread?.interrupt()
-        Thread {
-            scanAndConnect()
-        }.apply {
-            name = "InkBridge-P2PScan"
-            start()
-        }
     }
 
     fun updateView(view: View) {
@@ -97,257 +83,113 @@ object WifiDirectService {
     }
 
     fun closeStream() {
-        isStreamOpen = false
-        beaconThread?.interrupt()
-        beaconThread = null
-        workerThread?.interrupt()
-        try { workerThread?.join(1000) } catch (_: Exception) {}
-        workerThread = null
-        currentListener = null
-        ringBuffer.clear()
-        try { socket?.close() } catch (_: Exception) {}
-        socket = null
+        nextAttempt()
+        stopServer()
         try {
             p2pManager?.removeGroup(p2pChannel, object : ActionListener {
                 override fun onSuccess()       { Log.d(TAG, "P2P group removed.") }
                 override fun onFailure(r: Int) { Log.w(TAG, "removeGroup failed: $r") }
             })
         } catch (_: Exception) {}
-        Log.d(TAG, "WifiDirectService closed.")
     }
 
-    // ---------------------------------------------------------------------------
-    // Step 1: Create P2P group
-    // ---------------------------------------------------------------------------
+    @Synchronized private fun nextAttempt(): Int = ++attempt
+
+    @Synchronized private fun stopServer() {
+        server?.close()
+        server = null
+        currentListener = null
+    }
+
+    // --- Step 1: create the network ---
 
     @SuppressLint("MissingPermission")
-    private fun startGroup(manager: WifiP2pManager, channel: WifiP2pManager.Channel) {
+    private fun startGroup(context: Context, manager: WifiP2pManager, channel: WifiP2pManager.Channel, id: Int) {
+        val listener = object : ActionListener {
+            override fun onSuccess() = readGroupInfo(context, manager, channel, id)
+            override fun onFailure(reason: Int) {
+                if (id == attempt) onError?.invoke("WiFi Direct: Failed to create network (error $reason). Is WiFi on?")
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val credentials = WifiCredentials.load(context)
             val config = WifiP2pConfig.Builder()
-                .setNetworkName("DIRECT-IB-InkBridge")
-                .setPassphrase("inkbridge2024")
+                .setNetworkName(credentials.networkName)
+                .setPassphrase(credentials.password)
                 .enablePersistentMode(true)
                 .build()
-            manager.createGroup(channel, config, object : ActionListener {
-                override fun onSuccess() {
-                    Log.d(TAG, "P2P group created (API 29+).")
-                    fetchGroupInfoAndBeacon(manager, channel)
-                }
-                override fun onFailure(reason: Int) {
-                    onError?.invoke("WiFi Direct: Failed to create group (error $reason). Is WiFi on?")
-                }
-            })
+            manager.createGroup(channel, config, listener)
         } else {
-            manager.createGroup(channel, object : ActionListener {
-                override fun onSuccess() {
-                    Log.d(TAG, "P2P group created (legacy).")
-                    fetchGroupInfoAndBeacon(manager, channel)
-                }
-                override fun onFailure(reason: Int) {
-                    onError?.invoke("WiFi Direct: Failed to create group (error $reason). Is WiFi on?")
-                }
-            })
+            manager.createGroup(channel, listener) // Android picks the name and password
         }
     }
 
-    // ---------------------------------------------------------------------------
-    // Step 2: Read credentials, display them, start beacon
-    // ---------------------------------------------------------------------------
+    // --- Step 2: read back the name and password, which take a moment to appear ---
 
     @SuppressLint("MissingPermission")
-    private fun fetchGroupInfoAndBeacon(
-        manager: WifiP2pManager,
-        channel: WifiP2pManager.Channel
+    private fun readGroupInfo(
+        context: Context, manager: WifiP2pManager, channel: WifiP2pManager.Channel, id: Int, triesLeft: Int = 5
     ) {
-        var attempts = 0
-        val maxAttempts = 5
-
-        fun tryFetch() {
-            manager.requestGroupInfo(channel, GroupInfoListener { group ->
-                if (group == null || group.networkName.isNullOrEmpty()) {
-                    attempts++
-                    if (attempts < maxAttempts) {
-                        Log.w(TAG, "Group info null, retrying ($attempts/$maxAttempts)...")
-                        Handler(Looper.getMainLooper()).postDelayed({ tryFetch() }, 1000)
-                    } else {
-                        onError?.invoke("WiFi Direct: Could not read group info after " +
-                                        "$maxAttempts attempts. Try toggling WiFi off and on.")
-                    }
-                    return@GroupInfoListener
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (id != attempt) return@postDelayed
+            manager.requestGroupInfo(channel) { group ->
+                val ssid = group?.networkName
+                val password = group?.passphrase
+                when {
+                    id != attempt -> {}
+                    !ssid.isNullOrEmpty() && !password.isNullOrEmpty() -> startServer(context, ssid, password, id)
+                    triesLeft > 1 -> readGroupInfo(context, manager, channel, id, triesLeft - 1)
+                    else -> onError?.invoke("WiFi Direct: Could not read network details. Try toggling WiFi off and on.")
                 }
+            }
+        }, 1000)
+    }
 
-                val ssid       = group.networkName
-                val passphrase = group.passphrase
+    // --- Step 3: wait for the PC ---
 
-                Log.d(TAG, "P2P group ready. SSID=$ssid")
+    private fun startServer(context: Context, ssid: String, password: String, id: Int) {
+        onCredentialsReady?.invoke(ssid, password)
+        onStatusChanged?.invoke("WiFi Direct: Waiting for your PC...")
 
-                onCredentialsReady?.invoke(ssid, passphrase)
-                onStatusChanged?.invoke(
-                    "Connect your PC WiFi to the network shown above, then tap 'Desktop is Connected'."
+        thread(name = "InkBridge-WifiStart") {
+            // The address appears shortly after the group does.
+            var lastError: IOException? = null
+            repeat(20) {
+                if (id != attempt) return@thread
+                val candidate = WifiPenServer(
+                    password,
+                    onConnected = { if (id == attempt) onConnected?.invoke() },
+                    onDisconnected = { if (id == attempt) onDisconnected?.invoke() },
                 )
-
-                beaconThread = Thread {
-                    sendBeacon(ssid, passphrase)
-                }.apply {
-                    name = "InkBridge-P2PBeacon"
-                    start()
-                }
-            })
-        }
-
-        Handler(Looper.getMainLooper()).postDelayed({ tryFetch() }, 1000)
-    }
-
-    // ---------------------------------------------------------------------------
-    // Step 3: UDP beacon to desktop on regular WiFi broadcast
-    // ---------------------------------------------------------------------------
-
-    private fun sendBeacon(ssid: String, passphrase: String) {
-        val message = "$BEACON_PREFIX$ssid:$passphrase".toByteArray(Charsets.UTF_8)
-        
-        val broadcastAddr = InetAddress.getByName("192.168.49.255")
-        var ds: DatagramSocket? = null
-        
-        try {
-            val p2pAddress = InetAddress.getByName("192.168.49.1")
-            
-            ds = DatagramSocket(null)
-            ds.reuseAddress = true
-            ds.bind(java.net.InetSocketAddress(p2pAddress, 0)) 
-            ds.broadcast = true
-            
-            val deadline = System.currentTimeMillis() + 60_000L
-            while (System.currentTimeMillis() < deadline && !isStreamOpen) {
                 try {
-                    ds.send(DatagramPacket(message, message.size, broadcastAddr, BEACON_PORT))
-                    Log.d(TAG, "Beacon sent on P2P interface. SSID=$ssid")
-                } catch (e: IOException) {
-                    Log.w(TAG, "Beacon send failed: ${e.message}")
-                }
-                Thread.sleep(2000)
-            }
-        } catch (e: InterruptedException) {
-            Log.d(TAG, "Beacon interrupted — user confirmed or stream closed.")
-        } catch (e: Exception) {
-            Log.e(TAG, "Beacon error: ${e.message}")
-        } finally {
-            ds?.close()
-        }
-    }
-
-    // ---------------------------------------------------------------------------
-    // Step 4: Scan P2P subnet for desktop TCP server
-    // (RESTORED TO ORIGINAL WORKING 40-THREAD POOL THROTTLE)
-    // ---------------------------------------------------------------------------
-
-    private fun scanAndConnect() {
-        onStatusChanged?.invoke("WiFi Direct: Scanning for desktop on P2P network...")
-        Log.d(TAG, "Scanning for desktop on P2P network...")
-
-        val candidates = (2..254).map { "$P2P_SUBNET.$it" }
-        
-        // Reverted: Create a pool of 40 threads to scan IPs concurrently safely
-        val executor = java.util.concurrent.Executors.newFixedThreadPool(40)
-        var connectionSuccessful = false
-
-        for (ip in candidates) {
-            executor.execute {
-                if (isStreamOpen || connectionSuccessful) return@execute
-                
-                var testSocket: Socket? = null
-                try {
-                    val p2pAddress = InetAddress.getByName("192.168.49.1")
-                    testSocket = Socket()
-                    testSocket.bind(java.net.InetSocketAddress(p2pAddress, 0))
-                    
-                    testSocket.connect(java.net.InetSocketAddress(ip, DATA_PORT), 1000)
-                    
-                    synchronized(this) {
-                        if (!isStreamOpen && !connectionSuccessful) {
-                            Log.d(TAG, "Desktop found at $ip")
-                            connectionSuccessful = true
-                            openStream(testSocket)
-                            executor.shutdownNow()
-                        } else {
-                            testSocket.close()
-                        }
+                    // Only this address: the server is not reachable from other networks.
+                    candidate.start(InetAddress.getByName(TABLET_ADDRESS), DATA_PORT) {
+                        publish(context, candidate, id)
                     }
-                } catch (_: Exception) {
-                    try { testSocket?.close() } catch (_: Exception) {}
+                    return@thread
+                } catch (e: IOException) {
+                    candidate.close()
+                    lastError = e
+                    Thread.sleep(500)
                 }
             }
-        }
-
-        executor.shutdown()
-        try {
-            executor.awaitTermination(8, java.util.concurrent.TimeUnit.SECONDS)
-        } catch (_: InterruptedException) { }
-
-        if (!connectionSuccessful && !isStreamOpen) {
-            onError?.invoke(
-                "WiFi Direct: Desktop not found. Ensure your PC is connected to DIRECT-IB-InkBridge and the app is waiting."
-            )
+            Log.e(TAG, "Could not start server", lastError)
+            if (id == attempt) onError?.invoke("WiFi Direct: Could not start. Try toggling WiFi off and on.")
         }
     }
 
-    // ---------------------------------------------------------------------------
-    // Step 5: Open data stream
-    // ---------------------------------------------------------------------------
-
-    private fun openStream(connectedSocket: Socket) {
-        socket = connectedSocket
-        socket?.tcpNoDelay = true
-        val buffered = BufferedOutputStream(connectedSocket.outputStream, OUTPUT_BUFFER_SIZE)
-        isStreamOpen = true
-        ringBuffer.clear()
-        
-        workerThread = Thread { writeLoop(buffered) }.apply {
-            name = "InkBridge-P2PWriter"
-            priority = Thread.MAX_PRIORITY
-            start()
+    @Synchronized private fun publish(context: Context, candidate: WifiPenServer, id: Int) {
+        if (id != attempt) {
+            candidate.close()
+            return
         }
-        
-        val queueWrapper = object : OutputStream() {
-            override fun write(b: Int) {}
-            override fun write(b: ByteArray, off: Int, len: Int) {
-                ringBuffer.write(b, off, len)
-            }
-            override fun write(b: ByteArray) { 
-                ringBuffer.write(b, 0, b.size) 
-            }
+        val output = object : OutputStream() {
+            override fun write(b: Int) { /* Unused */ }
+            override fun write(b: ByteArray, off: Int, len: Int) = candidate.send(b, off, len)
         }
-        
-        val stylusOnly = appContext?.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            ?.getBoolean("stylus_only", false) ?: false
-        currentListener = TouchListener(queueWrapper, stylusOnly)
-        
-        Log.d(TAG, "WiFi Direct stream open.")
-        onConnected?.invoke()
-    }
-
-    // ---------------------------------------------------------------------------
-    // Write loop 
-    // ---------------------------------------------------------------------------
-
-    private fun writeLoop(stream: BufferedOutputStream) {
-        val heartbeat = ByteArray(PACKET_SIZE) { 127.toByte() }
-        while (isStreamOpen) {
-            try {
-                // Waits up to 100ms for data, drains it instantly if available
-                val hasData = ringBuffer.waitForDataAndDrain(stream, 100)
-                if (!hasData) {
-                    stream.write(heartbeat)
-                }
-                
-                // CRUCIAL: Must flush the BufferedOutputStream to send over WiFi
-                stream.flush()
-                
-            } catch (e: Exception) {
-                Log.e(TAG, "P2P write loop error: ${e.message}")
-                isStreamOpen = false
-                break
-            }
-        }
-        try { stream.close() } catch (_: Exception) {}
+        val stylusOnly = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            .getBoolean("stylus_only", false)
+        server = candidate
+        currentListener = TouchListener(output, stylusOnly)
     }
 }

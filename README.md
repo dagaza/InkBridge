@@ -45,7 +45,7 @@ InkBridge is a complete modernization of the Linux-Android drawing pipeline:
 2.  **Linux Desktop Client (Receiver):** Written in **C++20** with **Qt/QML**. Claims the USB device, decodes the stream, and injects events into the Linux kernel via `uinput`.
 
 ### Why Wi-Fi Direct instead of standard Wi-Fi?
-Connecting Android to Linux over a standard home network is notoriously unreliable. Different Linux distributions (Ubuntu vs. Fedora vs. Arch) handle firewalls (ufw, firewalld, iptables) and hotspot configurations differently. To prevent users from having to debug their local router and firewall settings, InkBridge uses Wi-Fi Direct. Android creates the network and acts as the TCP Server, while the Linux client connects *outbound*, naturally bypassing strict Linux inbound firewalls.
+Connecting Android to Linux over a standard home network is notoriously unreliable. Different Linux distributions (Ubuntu vs. Fedora vs. Arch) handle firewalls (ufw, firewalld, iptables) and hotspot configurations differently. To prevent users from having to debug their local router and firewall settings, InkBridge uses Wi-Fi Direct. Android creates the network and acts as the TCP Server, while the Linux client connects *outbound*, naturally bypassing strict Linux inbound firewalls. Every tablet generates its own random password, and both sides must prove they know it before any pen input is accepted.
 
 ## 🚀 Installation & Build
 
@@ -113,10 +113,11 @@ sudo udevadm trigger
 * *Tablet not detected?* Pick it under "Tablet not detected over USB?" at the bottom of the desktop app. This is needed for some brands, such as Lenovo and ASUS.
 
 ### Via Wi-Fi Direct (Recommended Wireless):
-* Press Connect via *Wi-Fi Direct* on the desktop app
-* Tap Connect via *Wi-Fi Direct* on the Android app (a pop-up with instructions will appear)
-* Connect your PC to the DIRECT-IB-INKBRIDGE Wi-Fi Network using the provided password
-* Tap *"Desktop is Connected"* on the Android app (inside the pop-up) to initiate the stream
+* Tap *Connect via WiFi Direct* on the Android app. It shows a network name and a password
+* Press *Connect via WiFi Direct* on the desktop app and enter that password
+* In your PC's Wi-Fi settings, join the network (`DIRECT-IB-InkBridge-…`) with the same password
+* Drawing starts by itself, and reconnects by itself if the signal drops. The password is remembered, so next time you only need to join the network (on Android 9 and older it changes every time)
+* *Update both apps together: versions up to 1.0.0 cannot connect to newer ones over Wi-Fi.*
 * *Note: Your PC will disconnect from your current Wi-Fi connection. It is highly recommended to use an Ethernet connection for your PC if you need internet access while drawing.*
 
 ### Via Bluetooth (Backup Option):

@@ -1,6 +1,7 @@
 #include "backend.h"
 #include "linux-adk.h"
 #include <libusb-1.0/libusb.h>
+#include <QFile>
 #include <algorithm>
 #include <iostream> // For std::cout if needed, though qDebug is preferred for Qt
 #include "accessory.h"
@@ -29,37 +30,33 @@ Backend::Backend(QObject *parent)
     m_pressureTranslator = new PressureTranslator();
     m_stylus = new VirtualStylus(m_displayTranslator, m_pressureTranslator);
 
-    for (PacketDecoder *decoder : {&m_wifiDecoder, &m_bluetoothDecoder}) {
+    // VirtualStylus locks internally, so each transport can call it directly
+    // from its own thread.
+    m_wifiClient = new WifiDirectClient();
+    for (PacketDecoder *decoder : {&m_wifiClient->decoder, &m_bluetoothDecoder}) {
         decoder->onEvent     = [this](AccessoryEventData &e) { m_stylus->handleAccessoryEventData(&e); };
         decoder->onHeartbeat = [this] { m_stylus->noteStreamAlive(); };
     }
+    m_wifiClient->onStreamEnded = [this] { m_stylus->releasePen(); };
 
-    m_wifiDirectServer = new WifiDirectServer(this);
-
-    connect(m_wifiDirectServer, &WifiDirectServer::clientConnected,
-            this, [this](QString ip) {
-        m_wifiDecoder.reset();
-        updateStatus("Connected via WiFi Direct (" + ip + ")", true);
+    // The checks below ignore signals still queued when the user disconnects.
+    connect(m_wifiClient, &WifiDirectClient::connected, this, [this] {
+        if (m_wifiDirectRunning) updateStatus("Connected via WiFi Direct", true);
     });
-    connect(m_wifiDirectServer, &WifiDirectServer::clientDisconnected,
-            this, [this]() {
-        m_stylus->releasePen();
-        updateStatus("WiFi Direct: Waiting for tablet...", false);
+    connect(m_wifiClient, &WifiDirectClient::disconnected, this, [this] {
+        if (m_wifiDirectRunning) updateStatus("WiFi Direct: Connection lost. Reconnecting...", false);
     });
-    connect(m_wifiDirectServer, &WifiDirectServer::dataReceived,
-            this, [this](const QByteArray &data) { m_wifiDecoder.feed(data.constData(), data.size()); });
-    connect(m_wifiDirectServer, &WifiDirectServer::serverError,
-            this, [this](QString msg) {
-        updateStatus("WiFi Direct Error: " + msg, false);
-        m_wifiDirectRunning = false;
-        emit wifiDirectStatusChanged();
+    connect(m_wifiClient, &WifiDirectClient::statusChanged, this, [this](const QString &msg) {
+        if (m_wifiDirectRunning) updateStatus(msg, false);
     });
-    connect(m_wifiDirectServer, &WifiDirectServer::statusChanged,
-            this, [this](QString msg) {
-        // Forward status messages to the UI without changing isConnected.
-        m_status = msg;
-        emit connectionStatusChanged();
+    connect(m_wifiClient, &WifiDirectClient::passwordRejected, this, [this] {
+        if (m_wifiDirectRunning)
+            updateStatus("WiFi Direct: The tablet did not accept this password. Enter the one it shows.", false);
     });
+    connect(&m_wifiThread, &QThread::finished, m_wifiClient, &QObject::deleteLater);
+    m_wifiClient->moveToThread(&m_wifiThread);
+    m_wifiThread.setObjectName("inkbridge-wifi");
+    m_wifiThread.start(QThread::TimeCriticalPriority);
 
     setupInputDevice();
 
@@ -107,9 +104,8 @@ Backend::~Backend() {
         m_bluetoothServer->stopServer();
     }
 
-    if (m_wifiDirectServer) {
-        m_wifiDirectServer->stopServer();
-    }
+    m_wifiThread.quit();
+    m_wifiThread.wait(); // Also deletes the client
 
     delete m_stylus;
     delete m_displayTranslator;
@@ -135,6 +131,7 @@ void Backend::loadSettings() {
     setSwapAxis(m_settings.value("swapAxis", false).toBool());
     setDarkMode(m_settings.value("darkMode", false).toBool());
     m_preferredScreen = m_settings.value("screen").toString();
+    m_wifiPassword = m_settings.value("wifiPassword").toString();
 }
 
 void Backend::setupInputDevice() {
@@ -298,20 +295,32 @@ void Backend::toggleWifiDirect() {
     m_wifiDirectRunning = !m_wifiDirectRunning;
 
     if (m_wifiDirectRunning) {
-        bool started = m_wifiDirectServer->startServer();
-        if (started) {
-            updateStatus("WiFi Direct: Waiting for tablet. Tap 'Connect via WiFi Direct' on it, "
-                         "then join the network it shows.", false);
-        } else {
-            m_wifiDirectRunning = false;
-        }
+        startWifiClient();
     } else {
-        m_wifiDirectServer->stopServer();
-        m_stylus->releasePen();
+        m_wifiClient->stop();
         updateStatus("WiFi Direct Stopped", false);
     }
 
     emit wifiDirectStatusChanged();
+}
+
+void Backend::startWifiClient() {
+    if (m_wifiPassword.isEmpty()) {
+        updateStatus("WiFi Direct: Tap 'Connect via WiFi Direct' on the tablet, then enter the password it shows.", false);
+    } else {
+        m_wifiClient->start(m_wifiPassword);
+    }
+}
+
+void Backend::setWifiPassword(const QString &password) {
+    m_wifiPassword = password.trimmed();
+    m_settings.setValue("wifiPassword", m_wifiPassword);
+    m_settings.sync();
+    // Keep it from other users of this PC
+    QFile::setPermissions(m_settings.fileName(), QFile::ReadOwner | QFile::WriteOwner);
+    emit wifiPasswordChanged();
+
+    if (m_wifiDirectRunning) startWifiClient();
 }
 
 void Backend::toggleBluetooth() {

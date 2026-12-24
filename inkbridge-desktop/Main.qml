@@ -348,6 +348,54 @@ ApplicationWindow {
                     onClicked: backend.toggleWifiDirect()
                 }
 
+                // Asked for once, then remembered
+                RowLayout {
+                    visible: backend.isWifiDirectRunning && !backend.isConnected
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    TextField {
+                        id: wifiPasswordField
+                        Layout.fillWidth: true
+                        text: backend.wifiPassword
+                        placeholderText: "Password on tablet"
+                        inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                        selectByMouse: true
+                        font.pixelSize: 13
+                        color: textCol
+                        placeholderTextColor: subTextCol
+                        onAccepted: backend.setWifiPassword(text)
+                        background: Rectangle {
+                            implicitHeight: 38
+                            radius: 8
+                            color: isDark ? "#252525" : "#f5f5f5"
+                            border.width: 1
+                            border.color: wifiPasswordField.activeFocus ? accentCol : borderCol
+                        }
+                    }
+                    Button {
+                        text: "OK"
+                        enabled: wifiPasswordField.text.trim() !== ""
+                        opacity: enabled ? 1 : 0.5
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 38
+                        onClicked: backend.setWifiPassword(wifiPasswordField.text)
+                        contentItem: Text {
+                            text: parent.text
+                            font.pixelSize: 13
+                            color: textCol
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            radius: 8
+                            color: parent.down ? btnDownCol : (parent.hovered ? btnHoverCol : "transparent")
+                            border.width: 1
+                            border.color: borderCol
+                        }
+                    }
+                }
+
                 Button {
                     id: bluetoothBtn
                     visible: true

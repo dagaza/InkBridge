@@ -150,13 +150,8 @@ class MainActivity : ComponentActivity() {
         WifiDirectService.onCredentialsReady = { ssid, passphrase -> 
             runOnUiThread { viewModel.setWifiDirectCredentials(ssid, passphrase) } 
         }
-        WifiDirectService.onConnected = {
-            runOnUiThread {
-                val rootView = window.decorView.findViewById<View>(android.R.id.content)
-                WifiDirectService.updateView(rootView)
-                viewModel.confirmWifiDirectConnected()
-            }
-        }
+        WifiDirectService.onConnected = { runOnUiThread { viewModel.confirmWifiDirectConnected() } }
+        WifiDirectService.onDisconnected = { runOnUiThread { viewModel.wifiDirectLost() } }
 
         // Apply Theme
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)

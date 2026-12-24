@@ -7,7 +7,10 @@ add_executable(test_virtualstylus test_virtualstylus.cpp
     ../virtualstylus.cpp ../virtualstylus.h
     ../pressuretranslator.cpp ../displayscreentranslator.cpp)
 
-foreach(name test_packetdecoder test_virtualstylus)
+add_executable(test_wifidirectclient test_wifidirectclient.cpp
+    ../wifidirectclient.cpp ../wifidirectclient.h ../packetdecoder.cpp)
+
+foreach(name test_packetdecoder test_virtualstylus test_wifidirectclient)
     target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR})
     target_link_libraries(${name} PRIVATE ${QT_LIBS} Qt${QT_MAJOR}::Test)
     add_test(NAME ${name} COMMAND ${name})

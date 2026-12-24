@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 fun DashboardScreen(
@@ -206,7 +207,6 @@ fun DashboardScreen(
         WifiDirectCredentialsDialog(
             ssid = uiState.wifiDirectSsid,
             passphrase = uiState.wifiDirectPassphrase,
-            onConfirm = { WifiDirectService.userConfirmedDesktopConnected() },
             onDismiss = { viewModel.closeWifiDirectDialog() }
         )
     }
@@ -226,13 +226,14 @@ fun DashboardScreen(
 fun WifiDirectCredentialsDialog(
     ssid: String,
     passphrase: String,
-    onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Stays up while the user is busy on the PC; a stray touch must not cancel it.
+        properties = DialogProperties(dismissOnClickOutside = false),
         containerColor = if (isDark) Color(0xFF1A2332) else Color(0xFFF5F9FF),
         shape = RoundedCornerShape(20.dp),
         title = {
@@ -246,7 +247,7 @@ fun WifiDirectCredentialsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    text = "Connect your PC's WiFi to this network, then tap the button below.",
+                    text = "1. In InkBridge on your PC, press Connect via WiFi Direct and enter this password.\n2. In your PC's WiFi settings, join this network with the same password.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isDark) Color(0xFFB0BEC5) else Color(0xFF546E7A)
                 )
@@ -301,25 +302,13 @@ fun WifiDirectCredentialsDialog(
                 }
 
                 Text(
-                    text = "The dialog will close automatically once the connection is established.",
+                    text = "Waiting for your PC. Drawing starts by itself once it connects, and next time the PC remembers the password.",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isDark) Color(0xFF546E7A) else Color(0xFF90A4AE)
                 )
             }
         },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C853))
-            ) {
-                Text(
-                    text = "Desktop is Connected",
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(
                     text = "Cancel",

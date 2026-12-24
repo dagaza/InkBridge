@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QDebug>
 #include <QSettings>
+#include <QThread>
 #include <QTimer>
 #include <QVariantList> 
 #include <atomic> // REQUIRED
@@ -16,7 +17,7 @@
 #include <thread> // REQUIRED
 #include <chrono> // REQUIRED
 #include <libusb-1.0/libusb.h>
-#include "wifidirectserver.h"
+#include "wifidirectclient.h"
 #include "virtualstylus.h"
 #include "accessory.h"
 #include "displayscreentranslator.h"
@@ -39,6 +40,7 @@ class Backend : public QObject
     Q_PROPERTY(bool isBluetoothRunning READ isBluetoothRunning NOTIFY bluetoothStatusChanged)
     Q_PROPERTY(int selectedScreen READ selectedScreen NOTIFY selectedScreenChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY settingsChanged)
+    Q_PROPERTY(QString wifiPassword READ wifiPassword WRITE setWifiPassword NOTIFY wifiPasswordChanged)
     Q_PROPERTY(QString inputError READ inputError NOTIFY inputErrorChanged)
 
 
@@ -57,6 +59,7 @@ public:
     bool swapAxis() const;
     int selectedScreen() const { return m_selectedScreen; }
     bool darkMode() const { return m_darkMode; }
+    QString wifiPassword() const { return m_wifiPassword; }
     // Why the virtual tablet could not be created; empty when it works.
     QString inputError() const { return m_inputError; }
 
@@ -79,6 +82,7 @@ public slots:
     void setMinPressure(int value);
     void setSwapAxis(bool swap);
     void setDarkMode(bool dark);
+    void setWifiPassword(const QString &password);
     void toggleWifiDirect();
     void toggleDebug(bool enable);
     void resetDefaults();
@@ -94,12 +98,16 @@ signals:
     void bluetoothStatusChanged();
     void selectedScreenChanged();
     void inputErrorChanged();
+    void wifiPasswordChanged();
 
 private:
     VirtualStylus *m_stylus;
     DisplayScreenTranslator *m_displayTranslator;
     PressureTranslator *m_pressureTranslator;
-    WifiDirectServer *m_wifiDirectServer;
+    WifiDirectClient *m_wifiClient; // Lives in m_wifiThread
+    QThread m_wifiThread;
+    QString m_wifiPassword;         // As shown on the tablet
+    void startWifiClient();
     BluetoothServer *m_bluetoothServer;
         
     QVector<QRect> m_screenRects;
@@ -135,8 +143,6 @@ private:
 
     void updateStatus(QString msg, bool connected);
 
-    // One decoder per wireless transport; each keeps its own partial packet.
-    PacketDecoder m_wifiDecoder;
     PacketDecoder m_bluetoothDecoder;
 
     // --- NEW: Auto-Connect Private Members ---
