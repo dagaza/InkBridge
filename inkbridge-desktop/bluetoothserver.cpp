@@ -96,6 +96,9 @@ void BluetoothServer::stopServer() {
 
     // Disconnect and destroy the active client socket first.
     if (m_socket) {
+        // Detach first: this can emit disconnected() right away, and that slot
+        // would clear the pointer under us.
+        m_socket->disconnect(this);
         m_socket->disconnectFromService();
         m_socket->deleteLater();
         m_socket = nullptr;
@@ -171,10 +174,9 @@ void BluetoothServer::onClientConnected() {
 void BluetoothServer::onClientDisconnected() {
     qDebug() << "[BT Server] Client disconnected.";
 
-    if (m_socket) {
-        m_socket->deleteLater();
-        m_socket = nullptr;
-    }
+    if (!m_socket) return; // error and disconnected can both fire for one drop
+    m_socket->deleteLater();
+    m_socket = nullptr;
 
     emit clientDisconnected();
 }
@@ -198,6 +200,6 @@ void BluetoothServer::onSocketError(QBluetoothSocket::SocketError error) {
     qDebug() << "[BT Server] Socket error" << error << ":" << msg;
 
     // Treat any socket error as a disconnect — the client will reconnect.
+    // The server itself is still listening, so this is not a serverError().
     onClientDisconnected();
-    emit serverError(msg);
 }

@@ -42,6 +42,9 @@ void WifiDirectServer::stopServer() {
     m_running = false;
 
     if (m_clientSocket) {
+        // Detach first: disconnectFromHost() can emit disconnected() right away,
+        // and that slot would clear the pointer under us.
+        m_clientSocket->disconnect(this);
         m_clientSocket->disconnectFromHost();
         m_clientSocket->deleteLater();
         m_clientSocket = nullptr;
@@ -105,10 +108,7 @@ void WifiDirectServer::onBeaconReceived() {
         // find our TCP server.
         emit credentialsReceived(ssid, passphrase);
         emit statusChanged(
-            QString("Connect this PC's WiFi to:\n"
-                    "Network:  %1\n"
-                    "Password: %2\n"
-                    "Then click 'I'm Connected' below.").arg(ssid, passphrase)
+            QString("This PC joined %1. Now tap 'Desktop is Connected' on the tablet.").arg(ssid)
         );
 
         // Stop listening for further beacons — we have what we need.

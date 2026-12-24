@@ -1,6 +1,7 @@
 #ifndef LINUX_ADK_H
 #define LINUX_ADK_H
 
+#include <functional>
 #include <string>
 #include <memory>
 #include <libusb-1.0/libusb.h>
@@ -27,6 +28,9 @@ struct UsbConnectionConfig {
  */
 class UsbConnection {
 public:
+    // Called once the device is in accessory mode, before capture starts.
+    std::function<void()> onConnected;
+
     // Alias to keep existing code working
     using Config = UsbConnectionConfig;
 

@@ -283,7 +283,8 @@ class MainActivity : ComponentActivity() {
         val permissionsNeeded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             listOf(Manifest.permission.NEARBY_WIFI_DEVICES)
         } else {
-            listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            // Coarse must be requested along with fine, or Android 12 ignores the request.
+            listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
 
         if (permissionsNeeded.isNotEmpty()) {

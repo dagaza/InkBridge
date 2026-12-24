@@ -8,9 +8,11 @@
 #include <QScreen>
 #include <QGuiApplication>
 #include <QDebug>
-#include <QtConcurrent/QtConcurrent>
+#include <QSettings>
+#include <QTimer>
 #include <QVariantList> 
 #include <atomic> // REQUIRED
+#include <mutex>
 #include <thread> // REQUIRED
 #include <chrono> // REQUIRED
 #include <libusb-1.0/libusb.h>
@@ -30,11 +32,14 @@ class Backend : public QObject
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
     Q_PROPERTY(bool isConnected READ isConnected NOTIFY isConnectedChanged)
     Q_PROPERTY(QStringList usbDevices READ usbDevices NOTIFY usbDevicesChanged)
-    Q_PROPERTY(bool isWifiRunning READ isWifiDirectRunning NOTIFY wifiDirectStatusChanged)
+    Q_PROPERTY(bool isWifiDirectRunning READ isWifiDirectRunning NOTIFY wifiDirectStatusChanged)
     Q_PROPERTY(int pressureSensitivity READ pressureSensitivity NOTIFY settingsChanged)
     Q_PROPERTY(int minPressure READ minPressure NOTIFY settingsChanged)
     Q_PROPERTY(bool swapAxis READ swapAxis NOTIFY settingsChanged)
     Q_PROPERTY(bool isBluetoothRunning READ isBluetoothRunning NOTIFY bluetoothStatusChanged)
+    Q_PROPERTY(int selectedScreen READ selectedScreen NOTIFY selectedScreenChanged)
+    Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY settingsChanged)
+    Q_PROPERTY(QString inputError READ inputError NOTIFY inputErrorChanged)
 
 
 public:
@@ -50,6 +55,10 @@ public:
     int pressureSensitivity() const;
     int minPressure() const;
     bool swapAxis() const;
+    int selectedScreen() const { return m_selectedScreen; }
+    bool darkMode() const { return m_darkMode; }
+    // Why the virtual tablet could not be created; empty when it works.
+    QString inputError() const { return m_inputError; }
 
     // --- NEW: Auto-Connect Public Methods ---
     Q_INVOKABLE void startAutoConnect();
@@ -65,10 +74,11 @@ public slots:
     void refreshUsbDevices();
     void selectScreen(int index);
     void connectDevice(int deviceIndex);
-    void disconnectDevice();
+    void setupInputDevice();
     void setPressureSensitivity(int value);
     void setMinPressure(int value);
     void setSwapAxis(bool swap);
+    void setDarkMode(bool dark);
     void toggleWifiDirect();
     void toggleDebug(bool enable);
     void resetDefaults();
@@ -82,6 +92,8 @@ signals:
     void wifiDirectStatusChanged();
     void settingsChanged();
     void bluetoothStatusChanged();
+    void selectedScreenChanged();
+    void inputErrorChanged();
 
 private:
     VirtualStylus *m_stylus;
@@ -105,6 +117,21 @@ private:
     int m_pressureSensitivity;
     int m_minPressure;
     bool m_swapAxis;
+    bool m_darkMode = false;
+    QString m_inputError;
+
+    QSettings m_settings;
+    int m_selectedScreen = 0;
+    QString m_preferredScreen; // Kept while that monitor is unplugged
+
+    // Device picked by the user, for brands auto-connect does not know.
+    // Set by the UI, consumed by the auto-connect thread.
+    std::mutex m_requestedUsbMutex;
+    QString m_requestedUsbId;
+
+    void loadSettings();
+    void applyScreen(int index);
+    void postStatus(const QString &msg, bool connected); // From any thread
 
     void updateStatus(QString msg, bool connected);
 

@@ -14,7 +14,7 @@ ApplicationWindow {
     title: "InkBridge Desktop"
     
     // --- ENHANCED THEME PALETTE ---
-    property bool isDark: false
+    property bool isDark: backend.darkMode
     property color bgCol: isDark ? "#0a0a0a" : "#fafafa"
     property color sidebarCol: isDark ? "#161616" : "#ffffff"
     property color cardCol: isDark ? "#1e1e1e" : "#ffffff"
@@ -187,6 +187,54 @@ ApplicationWindow {
                                 color: backend.isConnected ? successCol : textCol
                                 Behavior on color { ColorAnimation { duration: longAnimDuration } }
                             }
+                        }
+                    }
+                }
+
+                // What is happening right now, including connection errors
+                Label {
+                    Layout.fillWidth: true
+                    text: backend.connectionStatus
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                    color: subTextCol
+                    Behavior on color { ColorAnimation { duration: animDuration } }
+                }
+
+                // Shown when the virtual tablet could not be created
+                Rectangle {
+                    visible: backend.inputError !== ""
+                    Layout.fillWidth: true
+                    implicitHeight: inputErrorLayout.implicitHeight + 24
+                    radius: 10
+                    color: Qt.rgba(1, 59/255, 48/255, 0.1)
+                    border.color: errorCol
+                    border.width: 1
+
+                    ColumnLayout {
+                        id: inputErrorLayout
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "The pen can't control this PC"
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: errorCol
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: backend.inputError + "\n\nRun INSTALL.sh with sudo to set up permissions, then retry."
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 12
+                            color: textCol
+                        }
+                        Button {
+                            text: "Retry"
+                            onClicked: backend.setupInputDevice()
                         }
                     }
                 }
@@ -575,6 +623,38 @@ ApplicationWindow {
                                     
                                     onClicked: backend.refreshUsbDevices()
                                 }
+
+                                Button {
+                                    text: "Connect"
+                                    enabled: !backend.isConnected && deviceCombo.currentIndex >= 0
+                                    opacity: enabled ? 1 : 0.5
+                                    Layout.preferredWidth: 110
+                                    Layout.preferredHeight: 42
+                                    
+                                    contentItem: Text {
+                                        text: parent.text
+                                        font.pixelSize: 14
+                                        font.weight: Font.Medium
+                                        color: textCol
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    
+                                    background: Rectangle {
+                                        color: parent.down ? btnDownCol : (parent.hovered ? btnHoverCol : "transparent")
+                                        border.color: borderCol
+                                        border.width: 1
+                                        radius: 8
+                                        
+                                        Behavior on color { ColorAnimation { duration: animDuration } }
+                                        Behavior on border.color { ColorAnimation { duration: animDuration } }
+                                    }
+                                    
+                                    scale: down ? 0.97 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    
+                                    onClicked: backend.connectDevice(deviceCombo.currentIndex)
+                                }
                             }
                         }
                     }
@@ -615,7 +695,7 @@ ApplicationWindow {
                                     Layout.fillHeight: true
                                     
                                     property var geometries: backend.screenGeometries
-                                    property int selectedIndex: 0
+                                    property int selectedIndex: backend.selectedScreen
 
                                     property real minX: 0
                                     property real minY: 0
@@ -684,10 +764,7 @@ ApplicationWindow {
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    screenCanvas.selectedIndex = index;
-                                                    backend.selectScreen(index)
-                                                }
+                                                onClicked: backend.selectScreen(index)
                                             }
                                         }
                                     }
@@ -1054,7 +1131,7 @@ ApplicationWindow {
                                 
                                 Switch {
                                     checked: isDark
-                                    onToggled: isDark = checked
+                                    onToggled: backend.setDarkMode(checked)
                                     
                                     // --- FIX: VERTICAL CENTER ALIGNMENT ---
                                     Layout.alignment: Qt.AlignVCenter

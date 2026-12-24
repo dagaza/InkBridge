@@ -1,6 +1,7 @@
 #include "backend.h"
 #include "linux-adk.h"
 #include <libusb-1.0/libusb.h>
+#include <algorithm>
 #include <iostream> // For std::cout if needed, though qDebug is preferred for Qt
 #include "accessory.h"
 #include "debugflag.h"
@@ -60,7 +61,7 @@ Backend::Backend(QObject *parent)
         emit connectionStatusChanged();
     });
 
-    m_stylus->initializeStylus();
+    setupInputDevice();
 
     m_bluetoothServer = new BluetoothServer(this);
 
@@ -89,7 +90,12 @@ Backend::Backend(QObject *parent)
         emit bluetoothStatusChanged();
     });
 
+    loadSettings();
     refreshScreens();
+
+    // Queued, so Qt has finished updating its screen list when we read it.
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, &Backend::refreshScreens, Qt::QueuedConnection);
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, &Backend::refreshScreens, Qt::QueuedConnection);
 
     // OPTIONAL: Start scanning immediately on launch
     startAutoConnect(); 
@@ -123,6 +129,20 @@ int Backend::minPressure() const { return m_minPressure; }
 bool Backend::swapAxis() const { return m_swapAxis; }
 
 // --- Logic ---
+void Backend::loadSettings() {
+    setPressureSensitivity(m_settings.value("pressureSensitivity", 50).toInt());
+    setMinPressure(m_settings.value("minPressure", 0).toInt());
+    setSwapAxis(m_settings.value("swapAxis", false).toBool());
+    setDarkMode(m_settings.value("darkMode", false).toBool());
+    m_preferredScreen = m_settings.value("screen").toString();
+}
+
+void Backend::setupInputDevice() {
+    m_inputError = m_stylus->initializeStylus();
+    if (!m_inputError.isEmpty()) qWarning() << "[Backend]" << m_inputError;
+    emit inputErrorChanged();
+}
+
 void Backend::refreshScreens() {
     m_screenNames.clear();
     m_screenRects.clear();
@@ -132,6 +152,7 @@ void Backend::refreshScreens() {
     const auto screens = QGuiApplication::screens();
     int i = 1;
     for (QScreen *screen : screens) {
+        connect(screen, &QScreen::geometryChanged, this, &Backend::refreshScreens, Qt::UniqueConnection);
         QRect geom = screen->geometry();
         m_screenRects.append(geom);
         
@@ -155,19 +176,28 @@ void Backend::refreshScreens() {
     m_stylus->setTotalDesktopGeometry(totalRect);
     emit screenListChanged();
 
-    // --- ADD THIS BLOCK HERE ---
-    // Force the stylus to map to the first screen immediately
-    if (!m_screenRects.isEmpty()) {
-        selectScreen(0); 
+    // Go back to the chosen monitor whenever it is available.
+    int index = 0;
+    for (int s = 0; s < screens.size(); ++s) {
+        if (screens[s]->name() == m_preferredScreen) index = s;
     }
-    // ---------------------------
+    applyScreen(index);
 }
 
 void Backend::selectScreen(int index) {
-    if (index >= 0 && index < m_screenRects.size()) {
-        m_stylus->setTargetScreen(m_screenRects[index]);
-        qDebug() << "Selected Screen Index:" << index;
-    }
+    const auto screens = QGuiApplication::screens();
+    if (index < 0 || index >= screens.size()) return;
+    m_preferredScreen = screens[index]->name();
+    m_settings.setValue("screen", m_preferredScreen);
+    applyScreen(index);
+}
+
+void Backend::applyScreen(int index) {
+    if (index < 0 || index >= m_screenRects.size()) return;
+    m_stylus->setTargetScreen(m_screenRects[index]);
+    m_selectedScreen = index;
+    emit selectedScreenChanged();
+    qDebug() << "Selected Screen Index:" << index;
 }
 
 void Backend::refreshUsbDevices() {
@@ -186,6 +216,7 @@ void Backend::refreshUsbDevices() {
         libusb_device *dev = devs[i];
         struct libusb_device_descriptor desc;
         if (libusb_get_device_descriptor(dev, &desc) < 0) continue;
+        if (desc.bDeviceClass == LIBUSB_CLASS_HUB) continue;
 
         char idStr[10];
         sprintf(idStr, "%04x:%04x", desc.idVendor, desc.idProduct);
@@ -213,23 +244,13 @@ void Backend::connectDevice(int deviceIndex) {
         updateStatus("Invalid Device Selected", false);
         return;
     }
-    QString deviceId = m_usbDeviceIds[deviceIndex];
-    updateStatus("Connecting...", true); 
-    
-    InkBridge::stop_acc = false;
-
-    QtConcurrent::run([=, this](){
-        InkBridge::UsbConnection connection;
-        int res = connection.startCapture(deviceId.toStdString(), m_stylus);
-        QMetaObject::invokeMethod(this, [=, this](){
-            updateStatus("Disconnected (Code " + QString::number(res) + ")", false);
-        });
-    });
-}
-
-void Backend::disconnectDevice() {
-    InkBridge::stop_acc = true;
-    updateStatus("Disconnecting...", false);
+    // The auto-connect thread owns the USB connection; just tell it to accept
+    // this device too on its next pass.
+    {
+        std::lock_guard<std::mutex> lock(m_requestedUsbMutex);
+        m_requestedUsbId = m_usbDeviceIds[deviceIndex];
+    }
+    updateStatus("Connecting to " + m_usbDeviceNames[deviceIndex] + "...", false);
 }
 
 // --- Restored Features ---
@@ -237,8 +258,8 @@ void Backend::disconnectDevice() {
 void Backend::setPressureSensitivity(int value) {
     if (m_pressureSensitivity != value) {
         m_pressureSensitivity = value;
-        
-        // --- THE FIX: Update the translator ---
+        m_settings.setValue("pressureSensitivity", value);
+
         if (m_pressureTranslator) {
             m_pressureTranslator->sensitivity = value;
         }
@@ -250,8 +271,8 @@ void Backend::setPressureSensitivity(int value) {
 void Backend::setMinPressure(int value) {
     if (m_minPressure != value) {
         m_minPressure = value;
-        
-        // --- THE FIX: Update the translator ---
+        m_settings.setValue("minPressure", value);
+
         if (m_pressureTranslator) {
             m_pressureTranslator->minPressure = value;
         }
@@ -263,6 +284,13 @@ void Backend::setMinPressure(int value) {
 void Backend::setSwapAxis(bool swap) {
     m_swapAxis = swap;
     m_stylus->setSwapAxis(swap);
+    m_settings.setValue("swapAxis", swap);
+    emit settingsChanged();
+}
+
+void Backend::setDarkMode(bool dark) {
+    m_darkMode = dark;
+    m_settings.setValue("darkMode", dark);
     emit settingsChanged();
 }
 
@@ -272,7 +300,8 @@ void Backend::toggleWifiDirect() {
     if (m_wifiDirectRunning) {
         bool started = m_wifiDirectServer->startServer();
         if (started) {
-            updateStatus("WiFi Direct: Waiting for Android beacon...", false);
+            updateStatus("WiFi Direct: Waiting for tablet. Tap 'Connect via WiFi Direct' on it, "
+                         "then join the network it shows.", false);
         } else {
             m_wifiDirectRunning = false;
         }
@@ -311,10 +340,10 @@ void Backend::toggleDebug(bool enable) {
 }
 
 void Backend::resetDefaults() {
-    m_pressureSensitivity = 50;
-    m_minPressure = 0;
-    setSwapAxis(false); // Helper handles bool update
-    emit settingsChanged();
+    // Go through the setters so the pressure translator is updated as well.
+    setPressureSensitivity(50);
+    setMinPressure(0);
+    setSwapAxis(false);
     qDebug() << "Defaults Reset";
 }
 
@@ -323,6 +352,10 @@ void Backend::updateStatus(QString msg, bool connected) {
     m_connected = connected;
     emit connectionStatusChanged();
     emit isConnectedChanged();
+}
+
+void Backend::postStatus(const QString &msg, bool connected) {
+    QMetaObject::invokeMethod(this, [=, this] { updateStatus(msg, connected); }, Qt::QueuedConnection);
 }
 
 // --- NEW: Auto-Connect Implementation ---
@@ -402,13 +435,12 @@ void Backend::autoConnectLoop() {
             qDebug() << "[AutoConnect] >>> DEVICE FOUND: " << deviceId;
             
             // 2. Connect
-            QMetaObject::invokeMethod(this, [this](){
-                updateStatus("Tablet found! Connecting...", true);
-            });
+            postStatus("Tablet found! Connecting...", false);
 
             InkBridge::stop_acc = false; 
             InkBridge::UsbConnection connection;
-            
+            connection.onConnected = [this] { postStatus("Connected via USB", true); };
+
             qDebug() << "[AutoConnect] Engaging Capture Mode (Blocking)...";
             // This line blocks until the device is unplugged or error occurs
             int res = connection.startCapture(deviceId.toStdString(), m_stylus);
@@ -416,9 +448,7 @@ void Backend::autoConnectLoop() {
             qDebug() << "[AutoConnect] <<< DISCONNECTED. Return Code:" << res;
 
             // 3. Handle Disconnect
-            QMetaObject::invokeMethod(this, [this, res](){
-                updateStatus("Disconnected (Code " + QString::number(res) + "). Scanning...", false);
-            });
+            postStatus("Disconnected (Code " + QString::number(res) + "). Scanning...", false);
             
             // Cooldown to prevent crazy loops
             std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -489,6 +519,13 @@ QString Backend::scanForInkBridgeDevice() {
         return "";
     }
 
+    QString requestedId;
+    {
+        std::lock_guard<std::mutex> lock(m_requestedUsbMutex);
+        requestedId = m_requestedUsbId;
+        m_requestedUsbId.clear();
+    }
+
     // 2. Get Device List
     ssize_t cnt = libusb_get_device_list(ctx, &devs);
     if (cnt < 0) { 
@@ -522,16 +559,33 @@ QString Backend::scanForInkBridgeDevice() {
         // FILTER 1: Skip Hubs (Class 0x09)
         if (desc.bDeviceClass == 0x09) continue; 
 
-        // FILTER 2: ONLY open supported brands (Samsung, Google, etc.)
-        // Do NOT open mice, keyboards, or webcams!
-        // Add your supported Vendor IDs here.
-        bool isSupportedVendor = (desc.idVendor == 0x18d1 || // Google
-                                  desc.idVendor == 0x04e8 || // Samsung
-                                  desc.idVendor == 0x2717 || // Xiaomi
-                                  desc.idVendor == 0x22b8 || // Motorola
-                                  desc.idVendor == 0x12d1);  // Huawei
-        
-        if (!isSupportedVendor) continue;
+        // FILTER 2: Only probe brands that make little besides phones and
+        // tablets. Lenovo, ASUS and others also make mice, keyboards and docks,
+        // so those are contacted only when picked in the device list.
+        static constexpr uint16_t AUTO_VENDORS[] = {
+            0x18d1, // Google
+            0x04e8, // Samsung
+            0x2717, // Xiaomi
+            0x22b8, // Motorola
+            0x12d1, // Huawei
+            0x339b, // Honor
+            0x2a70, // OnePlus
+            0x22d9, // Oppo, Realme
+            0x2d95, // Vivo
+            0x0fce, // Sony
+            0x1004, // LG
+            0x0bb4, // HTC
+            0x2e04, // Nokia
+            0x1bbb, // TCL, Alcatel
+            0x2ae5, // Fairphone
+            0x1949, // Amazon
+        };
+        const bool isAutoVendor = std::find(std::begin(AUTO_VENDORS), std::end(AUTO_VENDORS),
+                                            desc.idVendor) != std::end(AUTO_VENDORS);
+        const QString deviceId = QString::asprintf("%04x:%04x", desc.idVendor, desc.idProduct);
+        const bool isRequested = deviceId == requestedId;
+
+        if (!isAutoVendor && !isRequested) continue;
 
         // Now it is safe to open and check
         libusb_device_handle *handle = nullptr;
@@ -552,6 +606,12 @@ QString Backend::scanForInkBridgeDevice() {
                 // Optional: Break here to save CPU, since the device is rebooting anyway
                 break; 
             }
+            if (isRequested) {
+                postStatus("That device does not support Android accessory mode.", false);
+            }
+        } else if (isRequested) {
+            postStatus(QString("Cannot open that device: %1. Are the udev rules installed?")
+                           .arg(libusb_error_name(err)), false);
         }
     }
 

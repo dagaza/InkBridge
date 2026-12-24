@@ -26,7 +26,8 @@ public:
     ~VirtualStylus();
 
     void handleAccessoryEventData(AccessoryEventData * accessoryEventData);
-    void initializeStylus();
+    // Creates the virtual tablet. Returns an empty string or the reason it failed.
+    QString initializeStylus();
     void destroyStylus();
 
     // Called for idle heartbeats: the tablet is still there, but the pen has

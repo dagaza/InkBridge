@@ -46,6 +46,8 @@ int UsbConnection::startCapture(const std::string& selectedDevice, VirtualStylus
         return -1;
     }
 
+    if (onConnected) onConnected();
+
     // Call the main loop (defined in accessory.cpp)
     // We pass 'this' because we are the new "Accessory Context"
     accessory_main(this, stylus);

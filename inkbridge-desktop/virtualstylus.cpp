@@ -51,12 +51,13 @@ VirtualStylus::~VirtualStylus() {
     }
 }
 
-void VirtualStylus::initializeStylus(){
+QString VirtualStylus::initializeStylus(){
     std::lock_guard<std::mutex> lock(m_mutex);
-    Error * err = new Error();
-    const char* deviceName = "pen-emu";
-    fd = init_uinput_stylus(deviceName, err);
-    delete err;
+    if (fd >= 0) return QString();
+
+    Error err{};
+    fd = init_uinput_stylus("pen-emu", &err);
+    return err.code ? QString::fromUtf8(err.error_str) : QString();
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +160,8 @@ void VirtualStylus::handleAccessoryEventData(AccessoryEventData * accessoryEvent
     // (which also runs under the lock) always sees the current value.
     m_lastEventTime = nowNs();
     m_lastAliveTime = m_lastEventTime.load();
+
+    if (fd < 0) return; // No virtual tablet; the UI is showing why
 
     Error * err = new Error();
     uint64_t epoch = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();

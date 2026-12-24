@@ -102,10 +102,15 @@ int init_uinput_stylus(const char* name, Error* err)
     int device;
 
     if ((device = open("/dev/uinput", O_WRONLY | O_NONBLOCK)) < 0)
-        fill_error(err, 101, "error: failed to open /dev/uinput");
+        fill_error(err, 101, "Cannot open /dev/uinput: %s", strerror(errno));
     else
     {
         init_stylus(device, name, err);
+        if (err->code)
+        {
+            close(device);
+            device = -1;
+        }
     }
     return device;
 }
